@@ -1,0 +1,61 @@
+import { ITEMS } from "@/game/data";
+
+/* Small original icon set; $ is replaced by the item colour. */
+const G: Record<string, string> = {
+  plank: '<path fill="$" d="M4 22 22 5l6 5-17 17z"/><path stroke="#0006" stroke-width="1.5" fill="none" d="M9 22 23 9M13 24 25 12"/>',
+  bottle: '<path fill="$" d="M13 3h6v5l3 4v15a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V12l3-4z"/><path fill="#fff8" d="M12 14h3v11h-3z"/>',
+  leaf: '<path fill="$" d="M27 4C11 5 4 14 6 26c14 2 22-8 21-22z"/><path stroke="#0005" stroke-width="1.6" d="M5 28 22 10" fill="none"/>',
+  rope: '<g fill="none" stroke="$" stroke-width="3.4"><ellipse cx="16" cy="17" rx="11" ry="9"/><ellipse cx="16" cy="15" rx="7" ry="5"/><path d="M26 19l3 9"/></g>',
+  scrap: '<path fill="$" d="m6 10 11-6 3 9 8 3-6 12-9-4-9 1z"/><circle cx="14" cy="15" r="3" fill="#0006"/>',
+  nail: '<path fill="$" d="M19 4l9 9-3 2-2-2-15 15-3 1 1-3 15-15-2-4z"/>',
+  rock: '<path fill="$" d="M4 24 9 11l9-5 9 8 2 10-11 4z"/><path fill="#fff3" d="m9 11 9-5 1 9-8 3z"/>',
+  pile: '<path fill="$" d="M3 26c5-2 6-15 13-15s8 13 13 15z"/>',
+  ingot: '<path fill="$" d="m3 20 6-9h17l3 9-5 5H8z"/><path fill="#fff6" d="M9 11h17l-4 6H6z"/>',
+  weed: '<g stroke="$" stroke-width="3.5" fill="none" stroke-linecap="round"><path d="M16 29V6M16 20C8 19 7 12 8 8M16 17c8-1 9-7 8-12M16 26c-6 0-10-4-11-8"/></g>',
+  chip: '<rect x="8" y="8" width="16" height="16" rx="2" fill="$"/><path stroke="$" stroke-width="2" d="M12 3v5m8-5v5m-8 16v5m8-5v5M3 12h5m-5 8h5m16-8h5m-5 8h5"/>',
+  battery: '<rect x="8" y="6" width="16" height="23" rx="3" fill="$"/><rect x="12" y="2" width="8" height="4" fill="#888"/><path fill="#333" d="m18 10-7 9h5l-2 7 7-10h-5z"/>',
+  bait: '<path stroke="$" stroke-width="5" fill="none" stroke-linecap="round" d="M7 24c3-10 8 2 11-7s8-2 7-10"/>',
+  hook: '<path stroke="#7a5230" stroke-width="4" d="m7 28 11-13"/><path fill="$" d="M11 10C16 3 26 3 29 9l-3 2c-2-3-6-4-10-1zM25 9l4 10-5 1z"/><path stroke="#eee" stroke-width="5" d="m16 17 5-6"/>',
+  hammer: '<path stroke="#7a5230" stroke-width="4" d="m6 28 13-15"/><path fill="$" d="m12 8 7-6 11 10-7 7z"/>',
+  spear: '<path stroke="#a8743f" stroke-width="3" d="M4 29 20 13"/><path fill="$" d="M29 3 17 9l6 6z"/>',
+  axe: '<path stroke="#7a5230" stroke-width="4" d="m7 29 14-19"/><path fill="$" d="M15 5c7-3 13 1 14 9l-6 3-10-7z"/>',
+  rod: '<path stroke="$" stroke-width="2.5" d="M4 29 26 4"/><path stroke="#ddd" fill="none" d="M26 4v18q0 4-3 3"/><circle cx="10" cy="22" r="3" fill="#777"/>',
+  paddle: '<path stroke="$" stroke-width="3" d="M5 28 19 14"/><ellipse cx="23" cy="9" rx="8" ry="5" transform="rotate(-45 23 9)" fill="$"/>',
+  coconut: '<circle cx="16" cy="17" r="12" fill="$"/><g fill="#3a2414"><circle cx="13" cy="10" r="1.6"/><circle cx="18" cy="9" r="1.6"/><circle cx="16" cy="13" r="1.6"/></g>',
+  fruit: '<path fill="none" stroke="$" stroke-width="7" stroke-linecap="round" d="M8 8c0 12 8 19 18 16"/>',
+  tuber: '<path fill="$" d="M5 23C4 13 16 4 26 7c5 8-4 20-14 20-3 0-6-1-7-4z"/><path stroke="#0005" d="M10 18h4m3-6h4m-6 11h3"/>',
+  chili: '<path fill="$" d="M22 8c5 10-5 20-18 19 8-4 8-16 14-20z"/><path stroke="#3f8a3a" stroke-width="3" d="m20 8 4-5"/>',
+  egg: '<path fill="$" d="M16 3c6 0 10 11 10 16a10 10 0 0 1-20 0C6 14 10 3 16 3z"/>',
+  cup: '<path fill="$" d="M7 9h15v18H7z"/><path fill="none" stroke="$" stroke-width="3" d="M22 13h4v8h-4"/><path fill="#fff6" d="M9 11h11v4H9z"/>',
+  meat: '<path fill="$" d="M6 14C8 4 26 3 27 13s-9 17-16 14S5 20 6 14z"/><ellipse cx="17" cy="14" rx="5" ry="4" fill="#f3dcc8"/>',
+  fish: '<path fill="$" d="M3 16C9 6 20 7 25 15l5-6v14l-5-6c-5 8-16 9-22-1z"/><circle cx="9" cy="14" r="1.8" fill="#111"/>',
+  bowl: '<path fill="#7a5230" d="M3 16h26c-1 8-6 12-13 12S4 24 3 16z"/><ellipse cx="16" cy="16" rx="13" ry="4.5" fill="$"/><path stroke="#fff8" fill="none" d="M12 9q-3-3 0-6m7 6q-3-3 0-6"/>',
+  seed: '<g fill="$"><ellipse cx="10" cy="11" rx="3.5" ry="5" transform="rotate(30 10 11)"/><ellipse cx="22" cy="12" rx="3.5" ry="5" transform="rotate(-25 22 12)"/><ellipse cx="15" cy="23" rx="3.5" ry="5" transform="rotate(70 15 23)"/></g>',
+  note: '<path fill="$" d="M7 3h13l6 6v20H7z"/><path stroke="#0007" d="M11 12h11M11 16h11M11 20h11M11 24h7"/>',
+  mask: '<rect x="4" y="9" width="24" height="13" rx="6" fill="$"/><rect x="8" y="12" width="16" height="7" rx="3" fill="#cfefff"/>',
+  tank: '<rect x="10" y="7" width="12" height="22" rx="5" fill="$"/><path fill="#777" d="M14 3h4v5h-4z"/>',
+  fins: '<path fill="$" d="m9 3 6 2 2 24H4zM20 3l6 1 3 23-12 2z"/>',
+  flask: '<path fill="$" d="M13 3h6v8l8 15q1 3-2 3H7q-3 0-2-3l8-15z"/>',
+  lens: '<circle cx="16" cy="16" r="11" fill="$" opacity=".85"/><circle cx="16" cy="16" r="11" fill="none" stroke="#555" stroke-width="3"/><circle cx="12" cy="12" r="3" fill="#fff9"/>',
+  wall: '<path fill="$" d="M4 5h24v22H4z"/><path stroke="#0006" d="M10 5v22m6-22v22m6-22v22"/>',
+  window: '<path fill="$" d="M4 5h24v22H4z"/><path fill="#9fd8ee" d="M10 10h12v10H10z"/>',
+  door: '<path fill="$" d="M8 3h16v26H8z"/><circle cx="20" cy="17" r="2" fill="#e3b23c"/>',
+  fence: '<path stroke="$" stroke-width="3" fill="none" d="M6 6v22M16 6v22M26 6v22M3 13h26M3 21h26"/>',
+  stair: '<path fill="$" d="M4 28v-6h6v-6h6v-6h6V4h6v24z"/>',
+  fire: '<path fill="$" d="M16 3c2 8 10 9 9 18a9 9 0 0 1-18 0c0-6 4-7 5-11 2 2 3 3 3 5 2-3 2-7 1-12z"/><path fill="#ffd84a" d="M16 17c5 4 4 10 0 10s-5-5 0-10z"/>',
+  chest: '<path fill="$" d="M4 13q0-8 12-8t12 8v15H4z"/><path stroke="#2c4564" stroke-width="3" d="M4 15h24M9 7v21m14-21v21"/>',
+  bed: '<path fill="$" d="M3 14h26v9H3z"/><path fill="#eee" d="M5 10h8v5H5z"/><path stroke="#7a5230" stroke-width="3" d="M3 8v20m26-12v12"/>',
+  table: '<path fill="$" d="M3 10h26v5H3zM6 15h4v14H6zm16 0h4v14h-4z"/>',
+  sail: '<path stroke="#7a5230" stroke-width="3" d="M16 3v27"/><path fill="$" d="M5 6h22c3 7 3 12 0 17H5c3-5 3-11 0-17z"/>',
+  wheel: '<g stroke="$" stroke-width="3" fill="none"><circle cx="16" cy="16" r="9"/><path d="M16 2v28M2 16h28M6 6l20 20M26 6 6 26"/></g>',
+  anchor: '<g stroke="$" stroke-width="3" fill="none"><circle cx="16" cy="6" r="3"/><path d="M16 9v20M9 13h14M5 19c1 7 6 10 11 10s10-3 11-10"/></g>',
+  antenna: '<path stroke="$" stroke-width="2.5" fill="none" d="M16 30V5M7 8h18M9 13h14m-12 5h10"/><circle cx="16" cy="4" r="2" fill="#d9382b"/>',
+  engine: '<path fill="$" d="M5 12h5V8h12v4h6v14H5z"/><circle cx="16" cy="19" r="4" fill="#ddd"/>',
+  flag: '<path stroke="#7a5230" stroke-width="3" d="M7 3v27"/><path fill="$" d="M9 5h19v7H9z"/><path fill="#fff" d="M9 12h19v7H9z"/>',
+};
+
+export default function Icon({ name, color = "#ccc", size = 32 }: { name: string; color?: string; size?: number | string }) {
+  return <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden dangerouslySetInnerHTML={{ __html: (G[name] ?? G.pile).replaceAll("$", color) }} />;
+}
+
+export const ItemIcon = ({ id, size }: { id: string; size?: number | string }) => <Icon name={ITEMS[id]?.icon ?? "pile"} color={ITEMS[id]?.color} size={size ?? "78%"} />;
