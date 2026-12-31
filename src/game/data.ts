@@ -62,6 +62,8 @@ export const ITEMS: Record<string, ItemDef> = {
   divegear: e("Perlengkapan Selam Canggih", "tank", "#8e5bd6", "Oksigen +120 dtk."),
   repellent: { name: "Pengusir Hiu", cat: "equipment", icon: "flask", color: "#9bd14b", desc: "Gunakan: hiu menjauh 4 menit." },
   herbalmed: { name: "Jamu Pemulih", cat: "equipment", icon: "flask", color: "#d9a441", health: 45, thirst: 5 },
+  perban: { name: "Perban Herbal", cat: "equipment", icon: "leaf", color: "#9bd14b", health: 30, desc: "Balut luka dengan daun herbal." },
+  kulitair: { name: "Kantong Air", cat: "water", icon: "cup", color: "#7fc8d8", thirst: 45, desc: "Seteguk air bersih dari kantong kulit karet." },
 
   coconut: f("Kelapa", "coconut", "#8a5a32", 12, 22),
   banana: f("Pisang", "fruit", "#e9cf45", 18, 3),
@@ -138,6 +140,8 @@ export const RECIPES: Recipe[] = [
   { id: "divegear", out: "divegear", qty: 1, cost: { ingot: 4, circuit: 1, plastic: 8 }, cat: "Selam", tech: "advdive" },
   { id: "repellent", out: "repellent", qty: 1, cost: { seaweed: 3, chili: 2, plastic: 1 }, cat: "Lainnya" },
   { id: "herbalmed", out: "herbalmed", qty: 1, cost: { herb: 2, coconut: 1 }, cat: "Lainnya" },
+  { id: "perban", out: "perban", qty: 2, cost: { leaf: 3, herb: 1 }, cat: "Lainnya" },
+  { id: "kulitair", out: "kulitair", qty: 1, cost: { plastic: 4, rope: 2, leaf: 2 }, cat: "Lainnya" },
 ];
 
 export interface Tech {
@@ -159,7 +163,8 @@ export const TECHS: Tech[] = [
   { id: "reinforced", name: "Fondasi Diperkuat", tier: 2, cost: { wood: 10, scrap: 6 }, desc: "Tahan gigitan hiu." },
   { id: "farm", name: "Kebun Rakit", tier: 2, cost: { wood: 6, leaf: 6, plastic: 4 }, desc: "Petak tanam dan kandang." },
   { id: "sail", name: "Layar & Kemudi", tier: 2, cost: { wood: 8, rope: 6, leaf: 6 }, desc: "Berlayar menuju tujuan." },
-  { id: "anchor", name: "Jangkar", tier: 2, cost: { stone: 4, rope: 4 }, desc: "Menahan rakit." },
+  { id: "anchor", name: "Jangkar", tier: 1, cost: { stone: 4, rope: 4 }, desc: "Menahan rakit di tempat (E pada Jangkar/Winch)." },
+  { id: "decor", name: "Dekorasi Rakit", tier: 1, cost: { wood: 4, leaf: 4 }, desc: "Sofa, lentera, rak, lukisan, dan pernak-pernik rakit." },
   { id: "net", name: "Jaring Pengumpul", tier: 2, cost: { rope: 8, plastic: 4 }, desc: "Menangkap sampah otomatis." },
   { id: "smelter", name: "Tungku Lebur", tier: 3, cost: { stone: 6, sand: 4, scrap: 4 }, desc: "Lebur bijih jadi logam." },
   { id: "metaltools", name: "Alat Logam", tier: 3, cost: { ingot: 3, rope: 4 }, desc: "Kait & tombak logam, fondasi logam." },
@@ -241,12 +246,37 @@ export const BUILD_LIST: BuildDef[] = [
   b("engine", "Mesin Kapal", "Navigasi", "object", { ingot: 4, scrap: 4, circuit: 1 }, "engine", "#d9382b", "engine"),
   b("engine_l", "Mesin Besar", "Navigasi", "object", { ingot: 8, circuit: 2 }, "engine", "#8e5bd6", "largeengine"),
 
+  b("winch", "Winch Jangkar", "Navigasi", "object", { scrap: 6, wood: 4, rope: 3 }, "anchor", "#7d6a55", "anchor"),
+  b("mast", "Tiang Layar", "Navigasi", "object", { wood: 6, rope: 3 }, "sail", "#c9a35c", "sail"),
+  b("strawbed", "Alas Tidur Jerami", "Fasilitas", "object", { leaf: 10, wood: 4 }, "bed", "#d9a441"),
+  b("hammock", "Tempat Tidur Gantung", "Fasilitas", "object", { leaf: 6, rope: 4, wood: 2 }, "bed", "#7fc0d8", "storage"),
+  b("counter", "Meja Kerja", "Fasilitas", "object", { wood: 4, plastic: 2 }, "table", "#b98a52", "storage"),
+  b("barrel", "Tong Penyimpanan", "Fasilitas", "object", { wood: 6, rope: 2, scrap: 2 }, "chest", "#a8743f", "storage"),
+  b("cratebin", "Petik Sampah", "Fasilitas", "object", { plastic: 4, scrap: 2 }, "pile", "#4f8f7a", "storage"),
+  b("seaming", "Meja Jahit", "Fasilitas", "object", { wood: 5, scrap: 2, rope: 2 }, "table", "#8e5bd6", "anchor"),
+  b("well", "Sumur Kerang", "Fasilitas", "object", { stone: 4, wood: 3, leaf: 2 }, "cup", "#7fc8d8", "purifier2"),
+
   b("lamp", "Lampu Obor", "Dekorasi", "object", { wood: 2, rope: 1 }, "fire", "#e3b23c"),
   b("rug", "Karpet Anyaman", "Dekorasi", "object", { leaf: 6, rope: 1 }, "pile", "#c4532f"),
   b("sign", "Papan Nama", "Dekorasi", "object", { wood: 2, nail: 2 }, "note", "#e8dcc0"),
   b("flag", "Bendera", "Dekorasi", "object", { wood: 2, leaf: 2, rope: 1 }, "flag", "#d9382b"),
   b("plant", "Tanaman Pot", "Dekorasi", "object", { wood: 2, leaf: 3 }, "leaf", "#4f9a3c"),
   b("ornament", "Ornamen Ukir", "Dekorasi", "object", { wood: 4, stone: 2 }, "lens", "#d9a441", "advstorage"),
+  b("sofa", "Sofa Kardus", "Dekorasi", "object", { wood: 4, leaf: 8, rope: 1 }, "table", "#c4532f", "decor"),
+  b("lantern", "Lentera", "Dekorasi", "object", { wood: 3, scrap: 4 }, "fire", "#e3b23c", "decor"),
+  b("shelf", "Rak Dinding", "Dekorasi", "edge", { wood: 4, plastic: 2 }, "table", "#a8743f", "decor"),
+  b("cupboard", "Lemari", "Dekorasi", "object", { wood: 6, plastic: 3, scrap: 2 }, "chest", "#8a5a32", "decor"),
+  b("painting", "Lukisan Laut", "Dekorasi", "edge", { wood: 3, leaf: 6, feather: 2 }, "note", "#7fc0d8", "decor"),
+  b("clock", "Jam Dinding", "Dekorasi", "edge", { wood: 6, plastic: 3, scrap: 4, ingot: 1 }, "lens", "#d9a441", "decor"),
+  b("curtain", "Tirai Daun", "Dekorasi", "edge", { leaf: 6, rope: 2 }, "leaf", "#4f9a3c", "decor"),
+  b("flowerpot", "Pot Bunga", "Dekorasi", "object", { clay: 1, flower: 1, leaf: 2 }, "leaf", "#e3b23c", "decor"),
+  b("books", "Tumpukan Buku", "Dekorasi", "object", { leaf: 4, feather: 3 }, "note", "#8e5bd6", "decor"),
+  b("candle", "Lilin", "Dekorasi", "object", { scrap: 3, leaf: 1 }, "fire", "#f4e8c8", "decor"),
+  b("trophy", "Trofi Hiu", "Dekorasi", "edge", { wood: 4, nail: 2, sharktooth: 2 }, "lens", "#9aa4ae", "decor"),
+  b("bathtub", "Bak Mandi", "Dekorasi", "object", { wood: 6, plastic: 4, scrap: 2 }, "table", "#7fc8d8", "decor"),
+  b("globe", "Bola Dunia", "Dekorasi", "object", { wood: 6, scrap: 4, plastic: 2 }, "lens", "#4fa8d8", "decor"),
+  b("fern", "Pakau Hias", "Dekorasi", "object", { leaf: 3, sand: 1 }, "leaf", "#3f8a3a", "decor"),
+  b("stringlights", "Lampu Rentang", "Dekorasi", "edge", { scrap: 8, rope: 2 }, "fire", "#e3b23c", "decor"),
 ];
 
 export const BUILDS: Record<string, BuildDef> = Object.fromEntries(BUILD_LIST.map((x) => [x.id, x]));

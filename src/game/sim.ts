@@ -368,7 +368,7 @@ export function promptFor(w: World, p: Player, s: Struct): string {
   }
   if (s.type === "research") return "Riset";
   if (s.type === "storage") return "Buka peti";
-  if (s.type === "bed") return "Istirahat & simpan titik bangun";
+  if (s.type === "bed" || s.type === "hammock" || s.type === "strawbed") return "Istirahat & simpan titik bangun";
   if (s.type === "door") return s.open ? "Tutup pintu" : "Buka pintu";
   if (s.type === "sail") return s.on ? "Gulung layar" : "Bentangkan layar";
   if (s.type === "anchor") return w.anchored ? "Angkat jangkar" : "Turunkan jangkar";
@@ -483,17 +483,18 @@ function interact(w: World, p: Player, s: Struct, cmd?: string) {
     }
     return;
   }
-  if (s.type === "bed") {
+  if (s.type === "bed" || s.type === "hammock" || s.type === "strawbed") {
     p.spawn = { x: s.x, z: s.z, lv: s.lv };
-    p.hp = Math.min(100, p.hp + 20);
+    p.hp = Math.min(100, p.hp + (s.type === "bed" ? 20 : 12));
     if (w.clock > 0.75 || w.clock < 0.2) w.clock = 0.24;
     return toast(w, p.id, "Titik bangun disimpan. Kamu merasa segar.");
   }
   if (s.type === "door") s.open = !s.open;
   if (s.type === "sail") s.on = !s.on;
-  if (s.type === "anchor") {
+  if (s.type === "anchor" || s.type === "winch") {
     w.anchored = !w.anchored;
     sfx(w, "splash", sx, sy, sz);
+    toast(w, p.id, w.anchored ? "Jangkar diturunkan — rakit diam di tempat." : "Jangkar diangkat — rakit hanyut lagi.");
   }
   if (s.type === "navconsole") {
     if (!target(w)) return toast(w, p.id, "Belum ada tujuan");
@@ -657,7 +658,7 @@ export function applyAction(w: World, pid: string, m: Action) {
         if (!s) return;
         cost = BUILDS[s.type].cost;
         for (const [k, v] of Object.entries(s.got ?? {})) give(w, p, k, v);
-        if (s.type === "anchor") w.anchored = false;
+        if (s.type === "anchor" || s.type === "winch") w.anchored = false;
         if (s.type === "navconsole") w.autopilot = false;
         delete w.structs[m.key];
       }
@@ -998,10 +999,15 @@ function tickHook(w: World, p: Player, dt: number) {
       h.y = 0.05;
       sfx(w, "splash", h.x, 0, h.z);
     }
-  } else if (h.reeling) {
+  } else {
+    // Hook menarik diri sendiri kembali begitu menyentuh air (tanpa input ulang)
+    h.autoT = (h.autoT ?? 0) + dt;
+    if (h.autoT > 0.3) h.reeling = true;
+  }
+  if (h.state === "water" && h.reeling) {
     const dx = px - h.x, dy = py - h.y, dz = pz - h.z;
     const d = Math.hypot(dx, dz) || 1;
-    const sp = (6 + h.tier * 1.6) * dt;
+    const sp = (9 + h.tier * 2.2) * dt;
     h.x += (dx / d) * sp;
     h.z += (dz / d) * sp;
     h.y = d < 3 ? h.y + Math.min(dy, sp) : 0.05;
@@ -1020,7 +1026,7 @@ function tickHook(w: World, p: Player, dt: number) {
       if (d) { d.x = h.x + ((id % 3) - 1) * 0.3; d.z = h.z + ((id % 2) - 0.5) * 0.4; }
     }
   }
-  if (h.state === "water" && h.reeling && Math.hypot(h.x - px, h.z - pz) < 1.6) {
+  if (h.state === "water" && h.reeling && Math.hypot(h.x - px, h.z - pz) < 2.0) {
     if (h.ids.length) {
       collect(w, p, h.ids);
       wear(w, p, held(p) ?? "");
@@ -1142,18 +1148,29 @@ function tickAnimals(w: World, dt: number, online: Player[]) {
     const sea = a.type === "ikanbuntal" || a.type === "belut";
     a.t -= dt;
     a.bite -= dt;
-    let speed = a.type === "burung" ? 2 : 1;
-    const prey = HOSTILE[a.type] ? online.find((p) => dist(p.x - ox, p.z - oz, a.x, a.z) < (sea ? 5 : 7) && (sea ? p.y < -7 : !p.swimming)) : undefined;
+    a.flee = Math.max(0, (a.flee ?? 0) - dt);
+    a.idle = Math.max(0, (a.idle ?? 0) - dt);
+    let speed = a.type === "burung" ? 2.4 : 1.15;
+    const hostile = !!HOSTILE[a.type];
+    const prey = hostile ? online.find((p) => dist(p.x - ox, p.z - oz, a.x, a.z) < (sea ? 6 : 9) && (sea ? p.y < -7 : !p.swimming)) : undefined;
+    const nearPlayer = !hostile ? online.find((p) => dist(p.x - ox, p.z - oz, a.x, a.z) < 4 && !p.swimming) : undefined;
+    if (nearPlayer && (a.flee ?? 0) <= 0) a.flee = 1.2;
     if (prey) {
       a.yaw = Math.atan2(prey.x - ox - a.x, prey.z - oz - a.z);
-      speed = sea ? 2 : 2.8;
-      if (dist(prey.x - ox, prey.z - oz, a.x, a.z) < 1.3 && a.bite <= 0) {
-        a.bite = 2.5;
+      speed = sea ? 2.6 : 3.4;
+      if (dist(prey.x - ox, prey.z - oz, a.x, a.z) < 1.4 && a.bite <= 0) {
+        a.bite = 2;
         hurt(w, prey, HOSTILE[a.type]);
       }
+    } else if ((a.flee ?? 0) > 0 && nearPlayer) {
+      a.yaw = Math.atan2(a.x - (nearPlayer.x - ox), a.z - (nearPlayer.z - oz));
+      speed = a.type === "burung" ? 3.2 : 2.6;
+    } else if (a.idle > 0 && !sea) {
+      speed = 0;
     } else if (a.t <= 0) {
-      a.t = rand(2, 6);
-      a.yaw = dist(a.x, a.z, a.hx, a.hz) > 6 ? Math.atan2(a.hx - a.x, a.hz - a.z) : rand(-3.14, 3.14);
+      a.t = rand(1.5, 5);
+      if (!sea && Math.random() < 0.35) a.idle = rand(1.5, 4);
+      a.yaw = dist(a.x, a.z, a.hx, a.hz) > 9 ? Math.atan2(a.hx - a.x, a.hz - a.z) : rand(-3.14, 3.14);
     }
     const nx = a.x + Math.sin(a.yaw) * speed * dt, nz = a.z + Math.cos(a.yaw) * speed * dt;
     if (l.kind !== "island" && l.kind !== "volcano" ? dist(nx, nz, a.hx, a.hz) < 6 : sea || heightAt(l, nx, nz) > 0.3) {

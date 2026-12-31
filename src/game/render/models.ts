@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { BUILDS, CHAR_COLORS, ITEMS } from "../data";
 import { noiseTexture, rugTexture, signTexture, woodTexture } from "./textures";
 
@@ -273,7 +276,11 @@ export function viewModel() {
 }
 
 /* ---------------- people ---------------- */
-export interface Human { g: THREE.Group; body: THREE.Group; arms: THREE.Group[]; legs: THREE.Group[]; holder: THREE.Group }
+export interface Human {
+  g: THREE.Group; body: THREE.Group; arms: THREE.Group[]; legs: THREE.Group[]; holder: THREE.Group;
+  /** rig GLB (bila model Drive berhasil dimuat) — pose diterapkan ke tulang */
+  glb?: { bones: Record<string, THREE.Object3D | undefined>; rest: Map<THREE.Object3D, THREE.Quaternion> };
+}
 
 export function human(char: number): Human {
   const c = CHAR_COLORS[Math.abs(Math.round(char)) % CHAR_COLORS.length];
@@ -312,11 +319,154 @@ export function human(char: number): Human {
   holder.position.set(0, -0.6, 0.02);
   holder.rotation.x = Math.PI / 2;
   arms[1].add(holder);
-  return { g, body, arms, legs, holder };
+  const h: Human = { g, body, arms, legs, holder };
+  // Ganti tubuh prosedural dengan model GLB dari Drive bila sudah terunduh.
+  // Indeks karakter genap = pria, ganjil = wanita (sesuai CHAR_COLORS).
+  spawnGLB(h, Math.abs(Math.round(char)) % 2 === 1 ? "/models/woman.glb" : "/models/man.glb");
+  return h;
+}
+
+/* ---------------- Rig GLB (model karakter Drive) ---------------- */
+
+const glbPromises = new Map<string, Promise<THREE.Object3D | null>>();
+const glbWaiters = new Map<string, Set<Human>>();
+
+function loadGLBTemplate(url: string): Promise<THREE.Object3D | null> {
+  let p = glbPromises.get(url);
+  if (p) return p;
+  p = (async () => {
+    try {
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      const gltf = await loader.loadAsync(url);
+      return gltf.scene;
+    } catch {
+      return null;
+    }
+  })();
+  glbPromises.set(url, p);
+  return p;
+}
+
+function spawnGLB(h: Human, url: string) {
+  let set = glbWaiters.get(url);
+  if (!set) glbWaiters.set(url, (set = new Set()));
+  set.add(h);
+  void loadGLBTemplate(url).then((tpl) => {
+    if (!tpl) return;
+    const waiters = glbWaiters.get(url);
+    if (!waiters) return;
+    for (const w of [...waiters]) applyGLB(w, tpl);
+    waiters.clear();
+  });
+}
+
+function findBone(bones: THREE.Object3D[], names: string[]): THREE.Object3D | undefined {
+  for (const n of names) {
+    const hit = bones.find((b) => b.name === n);
+    if (hit) return hit;
+  }
+  for (const n of names) {
+    const hit = bones.find((b) => b.name.toLowerCase().includes(n.toLowerCase()));
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/** Pasang clone model GLB ke Human: normalisasi skala 1.75 m, kaki di y=0, ikat holder ke tangan kanan. */
+function applyGLB(h: Human, template: THREE.Object3D) {
+  try {
+    const clone = SkeletonUtils.clone(template);
+    const box = new THREE.Box3().setFromObject(clone);
+    const size = box.getSize(new THREE.Vector3());
+    const scale = size.y > 0.001 ? 1.75 / size.y : 1;
+    const wrap = new THREE.Group();
+    clone.scale.setScalar(scale);
+    clone.position.set(-(box.min.x + size.x / 2) * scale, -box.min.y * scale, -(box.min.z + size.z / 2) * scale);
+    wrap.add(clone);
+    clone.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.frustumCulled = false; } });
+    // kumpulkan tulang
+    const bones: THREE.Object3D[] = [];
+    clone.traverse((o) => { if ((o as THREE.Bone).isBone) bones.push(o); });
+    const rig: Record<string, THREE.Object3D | undefined> = {
+      lua: findBone(bones, ["LeftArm_013", "CC_Base_L_Upperarm_053", "LeftArm", "L_Upperarm", "UpperArmL", "ArmL"]),
+      lfa: findBone(bones, ["LeftForeArm_014", "CC_Base_L_Forearm_054", "LeftForeArm", "L_Forearm", "ForeArmL"]),
+      lhand: findBone(bones, ["LeftHand_017", "CC_Base_L_Hand_058", "LeftHand", "L_Hand", "HandL"]),
+      rua: findBone(bones, ["RightArm_038", "CC_Base_R_Upperarm_081", "RightArm", "R_Upperarm", "UpperArmR", "ArmR"]),
+      rfa: findBone(bones, ["RightForeArm_039", "CC_Base_R_Forearm_082", "RightForeArm", "R_Forearm", "ForeArmR"]),
+      rhand: findBone(bones, ["RightHand_042", "CC_Base_R_Hand_086", "RightHand", "R_Hand", "HandR"]),
+      lul: findBone(bones, ["LeftUpLeg_063", "CC_Base_L_Thigh_00", "LeftUpLeg", "L_Thigh", "UpLegL", "ThighL"]),
+      lll: findBone(bones, ["LeftLeg_064", "CC_Base_L_Calf_04", "LeftLeg", "L_Calf", "LegL", "CalfL"]),
+      rul: findBone(bones, ["RightUpLeg_068", "CC_Base_R_Thigh_061", "RightUpLeg", "R_Thigh", "UpLegR", "ThighR"]),
+      rll: findBone(bones, ["RightLeg_069", "CC_Base_R_Calf_065", "RightLeg", "R_Calf", "LegR", "CalfR"]),
+      spine: findBone(bones, ["Spine1_03", "CC_Base_Spine01_034", "Spine", "Waist"]),
+      head: findBone(bones, ["Head_08", "CC_Base_Head_038", "Head"]),
+    };
+    const rest = new Map<THREE.Object3D, THREE.Quaternion>();
+    for (const b of Object.values(rig)) if (b) rest.set(b, b.quaternion.clone());
+    // tukar isi body: prosedural -> GLB
+    for (const child of [...h.body.children]) h.body.remove(child);
+    h.body.add(wrap);
+    if (rig.lua) h.arms[0] = rig.lua as unknown as THREE.Group;
+    if (rig.rua) h.arms[1] = rig.rua as unknown as THREE.Group;
+    if (rig.lul) h.legs[0] = rig.lul as unknown as THREE.Group;
+    if (rig.rul) h.legs[1] = rig.rul as unknown as THREE.Group;
+    const hand = rig.rhand ?? rig.rfa ?? rig.rua;
+    if (hand) {
+      hand.add(h.holder);
+      h.holder.position.set(0, -0.04, 0.05);
+      h.holder.rotation.set(Math.PI / 2 - 0.35, 0, 0.1);
+    }
+    h.glb = { bones: rig, rest };
+  } catch {
+    /* model gagal dipasang: tetap pakai tubuh prosedural */
+  }
 }
 
 export function poseHuman(h: Human, t: number, moving: boolean, swimming: boolean, swing: number, holding: boolean) {
   const w = moving ? Math.sin(t * 9) : 0;
+  if (h.glb) {
+    const { bones, rest } = h.glb;
+    const set = (bone: THREE.Object3D | undefined, rx: number, rz = 0) => {
+      if (!bone) return;
+      const r = rest.get(bone);
+      if (!r) return;
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz));
+      bone.quaternion.copy(r).multiply(q);
+    };
+    if (swimming) {
+      h.body.rotation.x = 1.25;
+      h.body.position.set(0, 0.35, -0.55);
+      set(bones.lul, Math.sin(t * 7) * 0.35);
+      set(bones.rul, -Math.sin(t * 7) * 0.35);
+      set(bones.lua, -2.3 + Math.sin(t * 5) * 0.7);
+      set(bones.rua, -2.3 - Math.sin(t * 5) * 0.7);
+      set(bones.lfa, -0.4);
+      set(bones.rfa, -0.4);
+    } else {
+      h.body.rotation.x = moving ? 0.06 : 0;
+      h.body.position.set(0, moving ? Math.abs(Math.sin(t * 9)) * 0.04 : Math.sin(t * 1.6) * 0.012, 0);
+      set(bones.lul, w * 0.7);
+      set(bones.rul, -w * 0.7);
+      set(bones.lll, Math.max(0, -w) * 0.9 + 0.05);
+      set(bones.rll, Math.max(0, w) * 0.9 + 0.05);
+      set(bones.lua, -w * 0.55 - 0.04, 0.07);
+      set(bones.lfa, -0.25 - Math.max(0, w) * 0.2);
+      if (swing > 0) {
+        set(bones.rua, -0.5 - Math.sin(swing * Math.PI) * 1.5, -0.1);
+        set(bones.rfa, -0.5);
+      } else if (holding) {
+        set(bones.rua, -0.55 + w * 0.15, -0.08);
+        set(bones.rfa, -0.7);
+      } else {
+        set(bones.rua, w * 0.55 - 0.04, -0.07);
+        set(bones.rfa, -0.25 - Math.max(0, -w) * 0.2);
+      }
+      set(bones.spine, moving ? 0.05 : Math.sin(t * 1.6) * 0.015);
+      set(bones.head, moving ? -0.04 : Math.sin(t * 0.9) * 0.03);
+    }
+    return;
+  }
   h.body.rotation.x = swimming ? 1.3 : 0;
   h.body.position.set(0, swimming ? 0.3 : 0, swimming ? -0.8 : 0);
   h.legs[0].rotation.x = swimming ? Math.sin(t * 7) * 0.4 : w * 0.75;
@@ -667,6 +817,124 @@ export function structure(type: string, text = "") {
   } else if (type === "plant") {
     add(g, cylG(0.3, 0.22, 0.4, 12), col("#b0603c", 0.9), [0, 0.2, 0]);
     for (let i = 0; i < 9; i++) add(g, leafBlade(0.85, 0.3, 0.6), leafMat(i % 2 ? "#3f9440" : "#66b24a"), [0, 0.45, 0]).rotation.set(0.9, i * 0.7, 0, "YXZ");
+  } else if (type === "winch") {
+    add(g, boxG(1.1, 0.75, 0.6), col("#5d4128", 0.9), [0, 0.38, 0]);
+    add(g, cylG(0.16, 0.16, 1.2, 12), col("#3c4146", 0.4, 0.85), [0, 0.85, 0], [0, 0, Math.PI / 2]);
+    for (const x of [-0.5, 0.5]) add(g, cylG(0.3, 0.3, 0.08, 18), col("#8d683f", 0.9), [x, 0.85, 0], [0, 0, Math.PI / 2]);
+    add(g, boxG(0.1, 0.55, 0.1), m.dark, [0.72, 0.95, 0], [0, 0, -0.6]);
+    for (let i = 0; i < 4; i++) add(g, torG(0.17, 0.03), col("#b89055", 1), [0, 0.85, -0.18 + i * 0.12], [0, Math.PI / 2, 0]);
+  } else if (type === "mast") {
+    post(0, 0, 4.4, 0.11);
+    add(g, cylG(0.05, 0.05, 2.2, 8), m.dark, [0, 3.6, 0], [0, 0, Math.PI / 2]);
+    add(g, sphG(0.09, 8), col("#d9a441", 0.3, 0.9), [0, 4.45, 0]);
+    rope([-1.05, 3.6, 0], [0, 4.35, 0]); rope([1.05, 3.6, 0], [0, 4.35, 0]);
+  } else if (type === "strawbed") {
+    add(g, boxG(1.9, 0.22, 0.95), col("#c8a75a", 1), [0, 0.18, 0]);
+    add(g, boxG(0.5, 0.2, 0.7), col("#e8dcc0", 1), [-0.6, 0.32, 0]);
+    for (const x of [-0.85, 0.85]) for (const z of [-0.38, 0.38]) post(x, z, 0.14, 0.05);
+  } else if (type === "hammock") {
+    for (const x of [-0.95, 0.95]) post(x, 0, 1.7, 0.07);
+    const cloth = add(g, boxG(1.85, 0.05, 0.85), col("#d97f78", 1), [0, 1.05, 0]);
+    cloth.rotation.z = 0.02;
+    for (let i = 0; i < 5; i++) add(g, boxG(0.06, 0.02, 0.85), col("#b4562c", 1), [-0.7 + i * 0.35, 1.09, 0]);
+    for (const s of [-1, 1]) rope([s * 0.92, 1.05, 0], [s * 0.95, 1.55, 0]);
+    add(g, boxG(0.45, 0.16, 0.6), col("#f4ead2", 1), [-0.55, 1.16, 0]);
+  } else if (type === "counter") {
+    table(0.9, 1.5, 0.75);
+    add(g, boxG(0.35, 0.2, 0.35), col("#7fc0d8", 0.6), [-0.35, 1.04, 0.1]);
+    add(g, cylG(0.09, 0.11, 0.22, 10), col("#b0603c", 0.9), [0.3, 1.05, -0.12]);
+    add(g, sphG(0.11, 10), col("#e3b23c", 0.8), [0.45, 1.02, 0.18]);
+  } else if (type === "barrel") {
+    add(g, cylG(0.42, 0.38, 0.95, 14), m.wood[1], [0, 0.48, 0]);
+    for (const y of [0.18, 0.5, 0.82]) add(g, cylG(0.44, 0.44, 0.05, 14), col("#3c4146", 0.5, 0.7), [0, y, 0]);
+    add(g, cylG(0.46, 0.46, 0.06, 14), m.dark, [0, 0.98, 0]);
+  } else if (type === "cratebin") {
+    add(g, boxG(0.8, 0.7, 0.8), col("#4f8f7a", 0.8), [0, 0.35, 0]);
+    add(g, boxG(0.9, 0.08, 0.9), m.dark, [0, 0.74, 0]);
+    add(g, cylG(0.2, 0.26, 0.1, 10), col("#222222", 0.9), [0, 0.8, 0]);
+  } else if (type === "seaming") {
+    table(0.85, 1.4, 0.85);
+    add(g, boxG(0.7, 0.06, 0.5), col("#e8dcc0", 1), [-0.2, 0.93, 0]);
+    add(g, boxG(0.3, 0.18, 0.22), col("#8e5bd6", 0.6, 0.4), [0.42, 1.02, -0.18]);
+    add(g, sphG(0.13, 10), col("#d97f78", 1), [0.1, 1.0, 0.22]);
+  } else if (type === "well") {
+    add(g, cylG(0.55, 0.65, 0.7, 10), m.stone, [0, 0.35, 0]);
+    add(g, cylG(0.44, 0.44, 0.06, 10), col("#1d3a4a", 0.3), [0, 0.68, 0]);
+    for (const x of [-0.6, 0.6]) post(x, 0, 1.5, 0.06);
+    add(g, cylG(0.04, 0.04, 1.3, 8), m.dark, [0, 1.5, 0], [0, 0, Math.PI / 2]);
+    add(g, cylG(0.12, 0.14, 0.25, 8), col("#b0603c", 0.9), [0, 1.15, 0]);
+  } else if (type === "sofa") {
+    add(g, boxG(1.8, 0.45, 0.8), col("#c4532f", 1), [0, 0.38, 0.05]);
+    add(g, boxG(1.8, 0.75, 0.22), col("#b4562c", 1), [0, 0.78, -0.32]);
+    for (const x of [-0.95, 0.95]) add(g, boxG(0.22, 0.35, 0.85), col("#a84a28", 1), [x, 0.68, 0.02]);
+    add(g, boxG(0.42, 0.3, 0.18), col("#e3b23c", 1), [-0.5, 0.72, -0.18], [0, 0.3, 0.15]);
+    add(g, boxG(0.42, 0.3, 0.18), col("#7fc0d8", 1), [0.45, 0.72, -0.18], [0, -0.25, -0.12]);
+  } else if (type === "lantern") {
+    post(0, 0, 1.35, 0.05);
+    add(g, boxG(0.34, 0.45, 0.34), col("#2c2118", 0.8), [0, 1.55, 0]);
+    g.userData.fire = add(g, boxG(0.22, 0.3, 0.22), new THREE.MeshBasicMaterial({ color: "#ffc75e" }), [0, 1.55, 0]);
+    add(g, coneG(0.3, 0.22, 4), col("#3c4146", 0.5, 0.6), [0, 1.88, 0]);
+  } else if (type === "shelf" || type === "painting" || type === "clock" || type === "curtain" || type === "trophy" || type === "stringlights") {
+    // edge-mounted decorations (authored hanging on north side)
+    if (type === "shelf") {
+      add(g, boxG(1.5, 0.07, 0.34), m.wood[2], [0, 1.1, -0.8]);
+      add(g, boxG(1.5, 0.07, 0.34), m.wood[2], [0, 1.55, -0.8]);
+      for (let i = 0; i < 4; i++) add(g, cylG(0.07, 0.09, 0.24, 8), col(["#d97f78", "#7fc0d8", "#e3b23c", "#4f9a3c"][i], 0.7), [-0.55 + i * 0.36, 1.26, -0.8]);
+      for (let i = 0; i < 3; i++) add(g, boxG(0.2, 0.3, 0.12), col(["#8e5bd6", "#c4532f", "#3f7fd0"][i], 0.9), [-0.4 + i * 0.4, 1.74, -0.8]);
+    } else if (type === "painting") {
+      add(g, boxG(1.3, 0.95, 0.07), m.dark, [0, 1.45, -0.9]);
+      const art = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 0.8), new THREE.MeshStandardMaterial({ map: signTexture("🌊"), roughness: 0.95 }));
+      art.position.set(0, 1.45, -0.86);
+      g.add(art);
+    } else if (type === "clock") {
+      add(g, cylG(0.34, 0.34, 0.09, 20), m.dark, [0, 1.6, -0.9], [Math.PI / 2, 0, 0]);
+      add(g, cylG(0.28, 0.28, 0.1, 20), col("#f4ead2", 0.6), [0, 1.6, -0.89], [Math.PI / 2, 0, 0]);
+      add(g, boxG(0.035, 0.2, 0.02), col("#1c120c"), [0.05, 1.66, -0.83], [0, 0, -0.7]);
+      add(g, boxG(0.035, 0.14, 0.02), col("#1c120c"), [-0.03, 1.55, -0.83], [0, 0, 2.2]);
+    } else if (type === "curtain") {
+      add(g, cylG(0.035, 0.035, 2, 8), m.dark, [0, 2.2, -0.85], [0, 0, Math.PI / 2]);
+      for (let i = 0; i < 6; i++) add(g, boxG(0.3, 1.5, 0.04), col(i % 2 ? "#4f9a3c" : "#3f8a3a", 1), [-0.8 + i * 0.32, 1.42, -0.85 + (i % 2) * 0.04]);
+    } else if (type === "trophy") {
+      add(g, boxG(1.2, 0.8, 0.09), m.wood[1], [0, 1.4, -0.9]);
+      for (let i = 0; i < 3; i++) add(g, coneG(0.07, 0.34, 6), col("#e8e2d2", 0.4), [-0.35 + i * 0.35, 1.35, -0.82], [Math.PI / 2.4, 0, 0]);
+      add(g, sphG(0.13, 10), col("#d9d9d9", 0.4), [0, 1.68, -0.82]);
+    } else {
+      for (let i = 0; i < 7; i++) add(g, sphG(0.07, 8), new THREE.MeshBasicMaterial({ color: i % 2 ? "#ffc75e" : "#ff9d5c" }), [-0.9 + i * 0.3, 2.1 - Math.sin((i / 6) * Math.PI) * 0.35, -0.85]);
+      rope([-1, 2.15, -0.85], [0, 1.78, -0.85]); rope([0, 1.78, -0.85], [1, 2.15, -0.85]);
+    }
+  } else if (type === "cupboard") {
+    add(g, boxG(1.2, 1.7, 0.55), m.wood[1], [0, 0.85, 0]);
+    add(g, boxG(0.5, 0.65, 0.04), m.dark, [-0.28, 1.25, 0.29]);
+    add(g, boxG(0.5, 0.65, 0.04), m.dark, [0.28, 1.25, 0.29]);
+    add(g, sphG(0.045, 8), col("#d9a441", 0.3, 0.9), [-0.06, 1.25, 0.33]);
+    add(g, sphG(0.045, 8), col("#d9a441", 0.3, 0.9), [0.06, 1.25, 0.33]);
+    add(g, boxG(1.3, 0.08, 0.65), m.dark, [0, 1.74, 0]);
+  } else if (type === "flowerpot") {
+    add(g, cylG(0.28, 0.2, 0.4, 12), col("#b0603c", 0.9), [0, 0.2, 0]);
+    for (let i = 0; i < 5; i++) add(g, sphG(0.09, 8), col(["#e85d8a", "#e3b23c", "#d94f70"][i % 3], 0.7), [Math.sin(i * 1.7) * 0.18, 0.52 + (i % 2) * 0.08, Math.cos(i * 1.7) * 0.18]);
+    for (let i = 0; i < 6; i++) add(g, leafBlade(0.5, 0.22, 0.5), leafMat("#4f9a3c"), [0, 0.4, 0]).rotation.set(0.7, i * 1.05, 0, "YXZ");
+  } else if (type === "books") {
+    const cols = ["#8e5bd6", "#c4532f", "#3f7fd0", "#4f9a3c"];
+    for (let i = 0; i < 4; i++) add(g, boxG(0.55 - i * 0.04, 0.11, 0.4), col(cols[i], 0.9), [0, 0.06 + i * 0.115, 0], [0, i * 0.35, 0]);
+    add(g, boxG(0.4, 0.05, 0.3), col("#e8dcc0", 1), [0.05, 0.55, 0], [0, 0.5, 0]);
+  } else if (type === "candle") {
+    add(g, cylG(0.16, 0.2, 0.06, 12), col("#8d683f", 0.5, 0.6), [0, 0.03, 0]);
+    add(g, cylG(0.07, 0.09, 0.3, 10), col("#f4ead2", 0.6), [0, 0.2, 0]);
+    g.userData.fire = add(g, coneG(0.045, 0.14, 8), new THREE.MeshBasicMaterial({ color: "#ffb43a" }), [0, 0.42, 0]);
+  } else if (type === "bathtub") {
+    add(g, boxG(1.7, 0.55, 0.85), m.wood[2], [0, 0.42, 0]);
+    add(g, boxG(1.5, 0.1, 0.65), col("#4d7a9a", 0.3), [0, 0.66, 0]);
+    for (const x of [-0.7, 0.7]) for (const z of [-0.3, 0.3]) post(x, z, 0.2, 0.05);
+    add(g, cylG(0.05, 0.05, 0.5, 8), col("#9aa4ae", 0.3, 0.9), [-0.75, 0.85, 0]);
+  } else if (type === "globe") {
+    post(0, 0, 0.55, 0.06);
+    add(g, cylG(0.3, 0.36, 0.08, 14), m.dark, [0, 0.58, 0]);
+    const ball = add(g, sphG(0.34, 18), col("#4fa8d8", 0.7), [0, 0.98, 0]);
+    ball.rotation.z = 0.4;
+    for (let i = 0; i < 3; i++) add(g, torG(0.35, 0.012), col("#3f8a3a", 0.9), [Math.sin(i * 2) * 0.12, 0.98 + Math.cos(i * 2) * 0.14, Math.cos(i * 2) * 0.12], [i * 0.9, i * 1.3, 0]);
+  } else if (type === "fern") {
+    add(g, cylG(0.26, 0.3, 0.18, 10), col("#6b4a30", 1), [0, 0.09, 0]);
+    for (let i = 0; i < 9; i++) add(g, leafBlade(0.8, 0.3, 0.55), leafMat(i % 2 ? "#2e7d32" : "#43a047"), [0, 0.18, 0]).rotation.set(0.55, i * 0.7, 0, "YXZ");
   } else {
     add(g, boxG(0.5, 0.25, 0.5), m.stone, [0, 0.12, 0]);
     add(g, cylG(0.12, 0.2, 0.8, 8), m.dark, [0, 0.65, 0]);

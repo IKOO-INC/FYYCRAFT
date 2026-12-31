@@ -13,19 +13,22 @@ export type Panel = null | "inventory" | "build" | "research" | "storage" | "map
 export const DEFAULT_KEYS: Record<string, string> = {
   forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", run: "ShiftLeft", jump: "Space", dive: "KeyC",
   interact: "KeyE", hook: "KeyQ", inventory: "Tab", build: "KeyB", rotate: "KeyR", level: "KeyX", map: "KeyM",
-  journal: "KeyJ", character: "KeyC", chat: "KeyT", talk: "KeyV", eat: "KeyF",
+  journal: "KeyJ", character: "KeyC", chat: "KeyT", talk: "KeyV", eat: "KeyF", camera: "KeyY",
 };
 DEFAULT_KEYS.dive = "ControlLeft";
 
 export const KEY_LABELS: Record<string, string> = {
   forward: "Maju", back: "Mundur", left: "Kiri", right: "Kanan", run: "Lari", jump: "Lompat / naik", dive: "Menyelam turun",
-  interact: "Interaksi", hook: "Ambil hook", inventory: "Inventaris", build: "Menu bangun", rotate: "Putar bangunan", level: "Tingkat bangun",
+  interact: "Interaksi", hook: "Ambil hook", camera: "Kamera FPS/TPS", inventory: "Inventaris", build: "Menu bangun", rotate: "Putar bangunan", level: "Tingkat bangun",
   map: "Peta", journal: "Jurnal", character: "Karakter", chat: "Chat", talk: "Push to talk", eat: "Pakai item",
 };
 
 export interface Settings { sens: number; volume: number; music: number; shadows: boolean; keys: Record<string, string> }
 export interface Profile { name: string; char: number; owner: string }
-interface Target { kind: "debris" | "struct" | "node" | "poi" | "animal" | "player"; id: string; loc?: string; label: string }
+interface Target { kind: "debris" | "struct" | "node" | "poi" | "animal" | "player"; id: string; loc?: string; label: string; x?: number; y?: number; z?: number }
+
+/** Durasi opening pesawat-terbakar → jatuh → hitam → bangun di rakit */
+export const OPENING_LEN = 14;
 
 const store = {
   get<T>(k: string, d: T): T {
@@ -58,6 +61,12 @@ export class Game {
   demolish = false;
   charge = 0;
   cine = 0;
+  /** "fps" = orang pertama, "tps" = orang ketiga */
+  viewMode: "fps" | "tps" = "fps";
+  toggleViewMode() {
+    this.viewMode = this.viewMode === "fps" ? "tps" : "fps";
+    this.notify();
+  }
   paused = false;
   waypoint: { x: number; z: number; name: string } | null = null;
   preview: View["preview"] = null;
@@ -181,7 +190,7 @@ export class Game {
     this.lastRaft = { x: w.rx, z: w.rz };
     this.lastEvent = w.nextId - 1;
     this.tutorial = fresh ? {} : { move: true, note: true, hook: true, craft: true, build: true, inventory: true };
-    this.cine = fresh ? 9 : 0;
+    this.cine = fresh ? OPENING_LEN : 0;
     this.yaw = 0;
     this.pitch = -0.25;
     this.saveT = 8;
@@ -424,6 +433,7 @@ export class Game {
       if (e.repeat) return;
       if (code === K.interact) this.interact();
       if (code === K.hook) this.equipTool("hook");
+      if (code === (K as Record<string, string>).camera) this.toggleViewMode();
       if (code === K.rotate) this.rotate();
       if (code === K.level) this.cycleLevel();
       if (code === K.eat) this.useHeld();
@@ -848,17 +858,39 @@ export class Game {
     const bob = b.swimming && !under ? waveHeight(b.x, b.z, performance.now() / 1000, this.world.rx, this.world.rz, raftExtent(this.world), 0) * 0.4 : 0;
     let { yaw, pitch } = this;
     let y = b.y + bob, roll = 0;
+    let plane = false, black = false;
     if (this.cine > 0) {
-      // wake up on your back, sit up, look around
-      const t = 9 - this.cine;
+      // Opening: 0–5s di pesawat terbakar → 5–8.5s jatuh → 8.5–10.5s hitam → 10.5–14s bangun di rakit
+      const t = OPENING_LEN - this.cine;
       const ease = (a: number, z: number) => { const u = Math.max(0, Math.min(1, (t - a) / (z - a))); return u * u * (3 - 2 * u); };
-      const rise = ease(1.2, 3.6);
-      y -= (1 - rise) * 1.25;
-      pitch = 1.25 * (1 - rise) + this.pitch * ease(7.5, 9) - 0.05 * rise;
-      yaw = this.yaw + Math.sin(ease(3.5, 8.5) * Math.PI * 2) * 1.5;
-      roll = (1 - rise) * 0.35;
+      if (t < 5) {
+        plane = true;
+        const shake = 1 - t * 0.06;
+        pitch = -0.15 + Math.sin(t * 9.3) * 0.05 * shake;
+        yaw = this.yaw + Math.sin(t * 7.1) * 0.06 * shake;
+        roll = Math.sin(t * 11.7) * 0.09 * shake + ease(3.5, 5) * -0.5;
+        y = b.y + 24;
+      } else if (t < 8.5) {
+        const fall = ease(5, 8.5);
+        y = b.y + 24 * (1 - fall) + 2;
+        pitch = -0.15 - fall * 1.15 + Math.sin(t * 6) * 0.03;
+        yaw = this.yaw + fall * 0.6;
+        roll = -0.5 * (1 - fall) + Math.sin(t * 8) * 0.05;
+      } else if (t < 10.5) {
+        black = true;
+        y = b.y - 1.25;
+        pitch = 1.25;
+      } else {
+        const rise = ease(10.8, 13);
+        y = b.y - (1 - rise) * 1.25;
+        pitch = 1.25 * (1 - rise) + this.pitch * ease(13, 14) - 0.05 * rise;
+        yaw = this.yaw + Math.sin(ease(11, 13.8) * Math.PI * 2) * 1.5;
+        roll = (1 - rise) * 0.35;
+      }
     }
-    this.renderer.update(this.world, this.me, { x: b.x, y, z: b.z, yaw, pitch, roll, moving, under, swimming: b.swimming, swing: this.swing, charge: this.charge, preview: this.preview, demolish: this.demoKey }, dt);
+    const tg = this.target;
+    const focus = tg && tg.x !== undefined ? { x: tg.x, y: tg.y ?? 0.5, z: tg.z ?? 0 } : null;
+    this.renderer.update(this.world, this.me, { x: b.x, y, z: b.z, yaw, pitch, roll, moving, under, swimming: b.swimming, swing: this.swing, charge: this.charge, preview: this.preview, demolish: this.demoKey, third: this.viewMode === "tps" && this.cine <= 0, black, plane, focus }, dt);
   }
 
   private hintFor(p: Player) {
@@ -866,7 +898,7 @@ export class Game {
     const tool = item ? ITEMS[item].tool : undefined;
     const t = this.touch;
     if (this.body.swimming && this.body.y > -0.6) return t ? "Tombol ▲ untuk naik ke rakit" : "Spasi: naik ke rakit/daratan · lihat ke bawah + W untuk menyelam";
-    if (tool === "hook") return p.hook ? (p.hook.state === "water" ? "Tahan untuk menarik" : "") : t ? "Tahan tombol PAKAI lalu lepas untuk melempar" : "Tahan klik kiri, lepas untuk melempar";
+    if (tool === "hook") return p.hook ? "Hook kembali sendiri…" : t ? "Tahan tombol PAKAI lalu lepas untuk melempar — hook pulang otomatis" : "Tahan klik kiri, lepas untuk melempar — hook pulang otomatis";
     if (tool === "hammer") return this.demolish ? "Mode bongkar · klik untuk membongkar" : `${this.buildType ? BUILDS[this.buildType].name : ""} · ${t ? "PUTAR / MENU" : "R putar · B menu · X tingkat"}`;
     if (tool === "rod") return p.fish ? (p.fish.bite > 0 ? "❗ TARIK!" : "Menunggu gigitan…") : "Klik untuk melempar pancing";
     if (tool === "paddle") return "Tahan untuk mendayung ke arah pandangan";

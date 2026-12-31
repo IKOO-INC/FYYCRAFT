@@ -17,6 +17,14 @@ export interface View {
   demolish: string | null;
   menuCam?: boolean;
   roll?: number;
+  /** kamera orang ketiga: mundur dari pemain, karakter sendiri terlihat */
+  third?: boolean;
+  /** layar hitam penuh (transisi opening pesawat) */
+  black?: boolean;
+  /** interior pesawat terbakar (opening) */
+  plane?: boolean;
+  /** titik fokus interaksi: ring kilau dipasang di sini */
+  focus?: { x: number; y: number; z: number } | null;
 }
 
 interface LocView { g: THREE.Group; loc: Location; nodes: Map<string, THREE.Object3D>; pois: Map<string, THREE.Object3D>; doors: Map<string, THREE.Object3D> }
@@ -60,6 +68,12 @@ export class GameRenderer {
   private myVel = 0;
   private sandTex = noiseTexture("#d7c28c", 5000, 0.14, 71);
   private causticTime = { value: 0 };
+  /** interior pesawat untuk opening (dipasang mengelilingi kamera) */
+  private plane = new THREE.Group();
+  private planeFire!: THREE.PointLight;
+  /** ring kilau pada target interaksi (pohon, puing, batu, dsb.) */
+  private focusRing = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.045, 8, 36), new THREE.MeshBasicMaterial({ color: "#cfeeff", transparent: true, opacity: 0, depthWrite: false }));
+  private focusGlow = new THREE.PointLight("#9fdcff", 0, 4);
   private cellSig = "";
   private cfg: { shadows: boolean };
 
@@ -79,6 +93,57 @@ export class GameRenderer {
     sc.far = 90;
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sky.mesh, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.raft, this.demoBox);
+    // --- interior pesawat (opening): tabung kabin, bangku, jendela menyala & api ---
+    {
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.35, 11, 20, 1, true), new THREE.MeshStandardMaterial({ color: "#5a6672", roughness: 0.85, side: THREE.BackSide }));
+      hull.rotation.x = Math.PI / 2;
+      this.plane.add(hull);
+      const floorP = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 11), new THREE.MeshStandardMaterial({ color: "#3c4550", roughness: 1 }));
+      floorP.position.y = -1.55;
+      this.plane.add(floorP);
+      const seatM = new THREE.MeshStandardMaterial({ color: "#7a4a52", roughness: 0.95 });
+      for (let i = 0; i < 5; i++) {
+        for (const sx of [-1.15, 1.15]) {
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.65), seatM);
+          seat.position.set(sx, -1.05, -3.4 + i * 1.9);
+          const back = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.15, 0.16), seatM);
+          back.position.set(sx, -0.45, -3.75 + i * 1.9);
+          back.rotation.x = 0.12;
+          this.plane.add(seat, back);
+        }
+      }
+      const winM = new THREE.MeshBasicMaterial({ color: "#ffd9a0" });
+      for (let i = 0; i < 4; i++) for (const sx of [-2.28, 2.28]) {
+        const win = new THREE.Mesh(new THREE.CircleGeometry(0.34, 14), winM);
+        win.position.set(sx, 0.35, -3 + i * 2);
+        win.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
+        this.plane.add(win);
+      }
+      // kotak bagasi & panel retak
+      const bagM = new THREE.MeshStandardMaterial({ color: "#8a7a5c", roughness: 1 });
+      for (let i = 0; i < 3; i++) for (const sx of [-1.7, 1.7]) {
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.7), bagM);
+        bag.position.set(sx, 1.45, -2.5 + i * 2.4);
+        bag.rotation.z = sx * 0.12;
+        this.plane.add(bag);
+      }
+      const spark = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: "#ff7a2b", transparent: true, opacity: 0.85 }));
+      spark.position.set(1.8, 0.1, -4.6);
+      spark.scale.set(1, 1.6, 1);
+      this.plane.add(spark);
+      this.planeFire = new THREE.PointLight("#ff8a3b", 60, 14, 1.6);
+      this.planeFire.position.set(1.6, 0.4, -4.2);
+      this.plane.add(this.planeFire);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 0.3), new THREE.MeshStandardMaterial({ color: "#2c333c", roughness: 0.9 }));
+      panel.position.set(0, 0.7, -5.3);
+      this.plane.add(panel);
+      this.plane.visible = false;
+      this.scene.add(this.plane);
+    }
+    // ring kilau fokus interaksi
+    this.focusRing.rotation.x = Math.PI / 2;
+    this.focusRing.visible = false;
+    this.scene.add(this.focusRing, this.focusGlow);
     this.demoBox.visible = false;
     this.vm.right.scale.setScalar(0.68);
     this.vm.left.scale.setScalar(0.8);
@@ -354,8 +419,14 @@ export class GameRenderer {
       add(g, cylG(0.18, 0.25, 1, 8), m.stone, [0, 0.5, 0]);
       add(g, new THREE.OctahedronGeometry(0.3, 0), col("#d9a441", 0.25, 0.9), [0, 1.3, 0]);
     }
-    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: "#ffd84a" }));
-    marker.position.y = 2.35;
+    // Ring kilau halus di kaki objek (pengganti penanda kuning lama):
+    // berputar pelan & berkilau saat pemain mendekat dan mengarahkannya.
+    const marker = new THREE.Mesh(
+      new THREE.TorusGeometry(0.85, 0.035, 8, 40),
+      new THREE.MeshBasicMaterial({ color: "#bfefff", transparent: true, opacity: 0 })
+    );
+    marker.rotation.x = Math.PI / 2;
+    marker.position.y = 0.12;
     g.add(marker);
     g.userData.marker = marker;
     const label = labelSprite(p.label);
@@ -385,12 +456,17 @@ export class GameRenderer {
       for (const [flag, o] of v.doors) o.visible = !w.flags[flag];
       for (const poi of loc.pois) {
         const o = v.pois.get(poi.id)!;
-        const marker = o.userData.marker as THREE.Mesh;
-        marker.visible = !w.done[poi.id];
-        marker.rotation.y = t * 2;
-        marker.position.y = 2.35 + Math.sin(t * 3) * 0.08;
         const px = loc.x - w.rx + poi.x, pz = loc.z - w.rz + poi.z;
-        (o.userData.label as THREE.Sprite).visible = Math.hypot(px - this.camera.position.x, pz - this.camera.position.z) < 9;
+        const dPoi = Math.hypot(px - this.camera.position.x, pz - this.camera.position.z);
+        const ring = o.userData.marker as THREE.Mesh;
+        const ringMat = ring.material as THREE.MeshBasicMaterial;
+        const done = !!w.done[poi.id];
+        // kilau hanya muncul saat dekat (interaksi): makin dekat makin terang berdenyut
+        const target = done ? 0 : Math.max(0, Math.min(1, 1 - (dPoi - 2) / 5)) * (0.55 + Math.sin(t * 5) * 0.25);
+        ringMat.opacity += (target - ringMat.opacity) * 0.18;
+        ring.visible = ringMat.opacity > 0.02;
+        ring.rotation.z = t * 0.8;
+        (o.userData.label as THREE.Sprite).visible = dPoi < 6;
         const h = o.userData.human as Human | undefined;
         if (h) {
           // daily routine: stroll between two spots, pause to look around
@@ -525,8 +601,25 @@ export class GameRenderer {
     const under = view.under;
     this.myVel = THREE.MathUtils.lerp(this.myVel, view.moving && !view.swimming ? 1 : 0, k);
     const bob = Math.sin(t * 9) * 0.035 * this.myVel;
-    this.camera.position.set(view.x, view.y + (view.swimming ? 0.45 : 1.62) + bob, view.z);
-    this.camera.rotation.set(view.pitch, view.yaw, (view.roll ?? 0) + Math.sin(t * 0.8) * 0.006 * (1 + storm * 2), "YXZ");
+    if (view.black) {
+      this.camera.position.set(view.x, view.y, view.z);
+      this.scene.background = new THREE.Color(0x000000);
+    } else {
+      this.scene.background = null;
+      if (view.third) {
+        const eye = view.y + (view.swimming ? 0.9 : 1.55);
+        const dist = 4.4, up = 1.5;
+        const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+        this.camera.position.set(view.x - Math.sin(view.yaw) * cp * dist, eye + -sp * dist * -1 + up * 0.4, view.z - Math.cos(view.yaw) * cp * dist);
+        this.camera.position.y = eye - sp * dist + up;
+        const look = new THREE.Vector3(view.x + Math.sin(view.yaw) * 2, eye - 0.25, view.z + Math.cos(view.yaw) * 2);
+        this.camera.lookAt(look);
+        this.camera.rotation.z += view.roll ?? 0;
+      } else {
+        this.camera.position.set(view.x, view.y + (view.swimming ? 0.45 : 1.62) + bob, view.z);
+        this.camera.rotation.set(view.pitch, view.yaw, (view.roll ?? 0) + Math.sin(t * 0.8) * 0.006 * (1 + storm * 2), "YXZ");
+      }
+    }
 
     // sky & light
     const ang = (w.clock - 0.25) * Math.PI * 2;
@@ -548,6 +641,30 @@ export class GameRenderer {
     }
     this.sky.mesh.visible = !under;
     this.renderer.setClearColor(fog.color);
+    // interior pesawat mengelilingi kamera saat opening
+    this.plane.visible = !!view.plane;
+    if (view.plane) {
+      this.plane.position.copy(this.camera.position);
+      this.plane.quaternion.copy(this.camera.quaternion);
+      this.planeFire.intensity = 45 + Math.sin(t * 23) * 18 + Math.sin(t * 41) * 10;
+    }
+    // ring kilau pada target yang sedang diarahkan pemain (alam & laut)
+    const f = view.focus;
+    if (f && !view.black) {
+      const pulse = 0.55 + Math.sin(t * 6) * 0.3;
+      this.focusRing.visible = true;
+      this.focusRing.position.set(f.x, f.y - 0.35, f.z);
+      this.focusRing.rotation.z = t * 1.4;
+      const fm = this.focusRing.material as THREE.MeshBasicMaterial;
+      fm.color.setHSL(0.54, 0.85, 0.72 + Math.sin(t * 6) * 0.12);
+      fm.opacity = pulse;
+      this.focusRing.scale.setScalar(1 + Math.sin(t * 6) * 0.08);
+      this.focusGlow.position.set(f.x, f.y + 0.4, f.z);
+      this.focusGlow.intensity = 3.2 + Math.sin(t * 6) * 1.4;
+    } else {
+      this.focusRing.visible = false;
+      this.focusGlow.intensity = 0;
+    }
     this.sky.mesh.position.copy(this.camera.position);
     this.sky.uniforms.uTime.value = t;
     this.sky.uniforms.uDay.value = day;

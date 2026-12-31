@@ -29,3 +29,9 @@ X tingkat bangun · M peta · J jurnal · C karakter · T chat · V bicara · Es
 - `npx tsx scripts/playtest.ts` — survival, hiu, dan 8 bab sampai ending (bahan diberikan oleh tes)
 - `npx tsx scripts/reach.ts` — semua objek cerita bisa dicapai dengan fisika gerak asli
 - `npm run typecheck` / `npm run lint` — pemeriksaan tipe TypeScript & ESLint
+
+## Update terbaru
+- Kamera FPS/TPS (tombol 🎥 di kanan atas / tombol `Y`), hook pulang otomatis begitu menyentuh air.
+- Karakter memakai model GLB dari Drive (`public/models/man.glb`, `woman.glb`): pria oleh Shela_girl (Sketchfab Standard), wanita "Karakter Perempuan" oleh garfacali (CC-BY-4.0) — mohon kredit bila dipakai ulang.
+- Opening: pesawat terbakar → jatuh → layar hitam → bangun di rakit.
+- Crafting diperluas (jangkar kini Tier 1 + Winch, Dekorasi Rakit, hamok, meja jahit, sumur, tong, dan ±15 dekorasi), jangkar bisa diturunkan/diangkat dengan E, kompas strip di atas layar, pulau kecil punya habitat satwa unik, dan target interaksi memakai ring kilau (bukan penanda kuning).

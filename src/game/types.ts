@@ -33,6 +33,8 @@ export interface Hook {
   tier: number;
   age: number;
   ids: number[];
+  /** detik sejak hook menyentuh air; otomatis menarik kembali setelah jeda singkat */
+  autoT?: number;
 }
 
 export interface Player {
@@ -87,6 +89,10 @@ export interface Animal {
   t: number;
   bite: number;
   fed: number;
+  /** sisa waktu kabur setelah diganggu pemain */
+  flee?: number;
+  /** sisa waktu berhenti/beristirahat (graze) */
+  idle?: number;
 }
 
 export interface GameEvent {

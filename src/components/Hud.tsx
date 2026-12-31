@@ -65,6 +65,10 @@ export default function Hud({ game }: { game: Game }) {
   const bearing = goal ? Math.atan2(goal.x - wx, goal.z - wz) : 0;
   const rel = Math.atan2(Math.sin(bearing - (game.yaw + Math.PI)), Math.cos(bearing - (game.yaw + Math.PI)));
   const tutorial = TUTORIAL.filter(([k]) => !game.tutorial[k]);
+  // Kompas atas: arah hadap dari yaw kamera (bearing = yaw+π, sama seperti panah quest)
+  const headingDeg = (((game.yaw + Math.PI) * (180 / Math.PI)) % 360 + 360) % 360;
+  const goalRelDeg = goal ? rel * (180 / Math.PI) : null;
+  const CARD: Record<number, string> = { 0: "U", 45: "TL", 90: "T", 135: "TG", 180: "S", 225: "BD", 270: "B", 315: "BL" };
   const last = w.chat.at(-1);
   // Pola "adjust state during render" (didukung resmi React): catat chat
   // terbaru saat render, React langsung me-render ulang sebelum commit.
@@ -72,18 +76,24 @@ export default function Hud({ game }: { game: Game }) {
   const showChat = chatOpen && w.time - chatSeen.at < 12;
   const under = b.swimming && b.y < -0.47;
 
-  if (game.cine > 0)
+  if (game.cine > 0) {
+    // caption mengikuti fase opening pesawat (14 dtk): terbakar → jatuh → hitam → bangun
+    const cap =
+      game.cine > 10.5 ? "“Penumpang sekalian, kita mengalami gangguan mesin… PEGANGAN!” Asap memenuhi kabin, api menjilat dinding pesawat."
+      : game.cine > 8.5 ? "Pesawat terbelah di udara — kau terlempar keluar, jatuh menuju laut…"
+      : game.cine > 5.5 ? ""
+      : game.cine > 3.5 ? "…gelap. Ombak membawamu pergi."
+      : "Matahari menyengat. Kayu rakit berderit di bawah punggungmu. Bertahanlah.";
     return (
       <div className="pointer-events-none absolute inset-0">
         <div className="cine-bar top-0" />
         <div className="cine-bar bottom-0 flex flex-col items-center justify-center gap-1">
-          <p className="display text-lg text-[#f3e2bd] sm:text-2xl">
-            {game.cine > 6 ? "Matahari menyengat. Kayu berderit di bawah punggungmu." : game.cine > 3 ? "Tidak ada kota. Tidak ada daratan. Hanya laut." : "Pasang Nusantara menelan segalanya. Bertahanlah."}
-          </p>
+          {cap && <p className="display text-lg text-[#f3e2bd] sm:text-2xl">{cap}</p>}
           <button className="pointer-events-auto text-xs text-white/70 underline" onClick={() => (game.cine = 0.01)}>Lewati (Spasi)</button>
         </div>
       </div>
     );
+  }
 
   return (
     <div className={`hud pointer-events-none absolute inset-0 ${game.touch ? "is-touch" : ""}`}>
@@ -115,10 +125,31 @@ export default function Hud({ game }: { game: Game }) {
         <Hotbar game={game} />
       </div>
 
-      <div className="topright">
-        <div className="chip">
-          {Math.round(wx)}, {Math.round(wz)} · {Math.hypot(w.vx, w.vz).toFixed(1)} m/dtk {w.anchored ? "⚓" : ""} · {w.clock > 0.25 && w.clock < 0.75 ? "☀" : "☾"}{w.weather === "rain" ? " 🌧" : w.weather === "storm" ? " ⛈" : ""}
+      <div className="compass" aria-label="Kompas">
+        <div className="compass-strip">
+          {Array.from({ length: 25 }, (_, i) => {
+            const relDeg = -75 + i * 6.25;
+            const abs = ((headingDeg + relDeg) % 360 + 360) % 360;
+            const rounded = (Math.round(abs / 15) * 15) % 360;
+            const major = Math.round(abs) % 45 === 0;
+            return (
+              <span key={i} className={`compass-tick ${major ? "major" : ""}`} style={{ left: `${50 + (relDeg / 150) * 100}%` }}>
+                {major ? CARD[rounded] ?? `${rounded}°` : ""}
+              </span>
+            );
+          })}
+          {goalRelDeg !== null && Math.abs(goalRelDeg) <= 75 && (
+            <span className="compass-goal" style={{ left: `${50 + (goalRelDeg / 150) * 100}%` }} title={goal?.name}>◆</span>
+          )}
         </div>
+        <div className="compass-needle" />
+        <div className="compass-deg">{Math.round(headingDeg)}°</div>
+      </div>
+
+      <div className="topright">
+        <button className="chip pointer-events-auto" onClick={() => game.toggleViewMode()} title="Ganti kamera FPS/TPS (Y)">
+          🎥 {game.viewMode === "tps" ? "TPS" : "FPS"} · {Math.round(wx)}, {Math.round(wz)} · {Math.hypot(w.vx, w.vz).toFixed(1)} m/dtk {w.anchored ? "⚓" : ""} · {w.clock > 0.25 && w.clock < 0.75 ? "☀" : "☾"}{w.weather === "rain" ? " 🌧" : w.weather === "storm" ? " ⛈" : ""}
+        </button>
         <div className="chip quest">
           {w.ending ? "Cerita tamat · mode bebas" : t ? `Bab ${w.unlocked}: ${t.name}` : "Baca catatan di botolmu"}
           {goal && (

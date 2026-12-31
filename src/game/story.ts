@@ -150,7 +150,7 @@ export const CHAPTERS: Location[] = [
       { id: "c1blue", x: -3, z: -5, kind: "loot", label: "Lemari Cetak Biru", text: "Cetak biru Penerima Radio & Antena ditemukan. Riset di Meja Riset, lalu pasang di rakit.", blueprint: ["receiver"], requires: ["c1fix"] },
       { id: "c1cache", x: 10, z: -10, kind: "loot", label: "Peti Tersembunyi", text: "Bekal penjaga suar.", give: { coconut: 3, seed_cassava: 2, seed_greens: 2 }, optional: true },
     ],
-    animals: [{ type: "ayam", x: 8, z: 4 }, { type: "burung", x: -6, z: -8 }],
+    animals: [{ type: "ayam", x: 8, z: 4 }, { type: "burung", x: -6, z: -8 }, { type: "burung", x: 12, z: -4 }, { type: "ayam", x: -10, z: 6 }],
   },
   {
     id: "ch2", chapter: 2, name: "Kapal Sri Samudra", kind: "ship", x: -180, z: -520, radius: 22, height: 0, seed: 22,
@@ -181,8 +181,8 @@ export const CHAPTERS: Location[] = [
       { id: "c3lab", x: 0, z: -11, y: 6.2, kind: "device", label: "Terminal Stasiun Riset", text: "Data riset: kenaikan air dimulai dari retakan palung. Cetak biru Pertanian Lanjutan diperoleh. Sebuah kampung apung menyiarkan sinyal darurat.", blueprint: ["advfarm"], requires: ["c3r1", "c3r2", "c3r3"] },
     ],
     animals: [
-      { type: "babi", x: 18, z: 18 }, { type: "babi", x: -16, z: -28 }, { type: "kera", x: -10, z: 22 }, { type: "kera", x: 24, z: -16 },
-      { type: "biawak", x: 30, z: -6 }, { type: "kambing", x: 4, z: 36 }, { type: "kancil", x: -30, z: 4 }, { type: "ayam", x: 14, z: 34 },
+      { type: "babi", x: 18, z: 18 }, { type: "babi", x: -16, z: -28 }, { type: "babi", x: -28, z: 22 }, { type: "kera", x: -10, z: 22 }, { type: "kera", x: 24, z: -16 }, { type: "kera", x: 36, z: 10 },
+      { type: "biawak", x: 30, z: -6 }, { type: "biawak", x: -34, z: -10 }, { type: "kambing", x: 4, z: 36 }, { type: "kancil", x: -30, z: 4 }, { type: "kancil", x: 20, z: -30 }, { type: "ayam", x: 14, z: 34 }, { type: "burung", x: -20, z: 30 },
     ],
   },
   {
@@ -212,7 +212,7 @@ export const CHAPTERS: Location[] = [
       },
       { id: "c5core", x: 12, z: -11, y: 0.8, kind: "device", label: "Inti Riset Cakrawala", text: "Cetak biru Radar, Konsol Navigasi, dan Mesin Besar diunduh. Sinyal lemah berasal dari Palung Karang Gantari — jauh di bawah air.", blueprint: ["radar", "largeengine"], give: { corekey: 1 }, requires: ["c5puzzle"] },
     ],
-    animals: [{ type: "kera", x: 4, z: -12 }],
+    animals: [{ type: "kera", x: 4, z: -12 }, { type: "kera", x: -16, z: 14 }, { type: "burung", x: 18, z: 10 }, { type: "burung", x: -8, z: -20 }],
   },
   {
     id: "ch6", chapter: 6, name: "Palung Karang Gantari", kind: "trench", x: 40, z: 420, radius: 24, height: 0, seed: 66,
@@ -239,7 +239,7 @@ export const CHAPTERS: Location[] = [
       },
       { id: "c7hist", x: 0, z: -12, kind: "note", label: "Sejarah Pasang", text: "\"Pasang Nusantara bukan murka laut. Ia buatan tangan kita: bor Gantari. Kristal penstabil bisa menutup retakan — bawa pengetahuan ini ke Nusa Harapan.\"", give: { starplate: 1 }, requires: ["c7stars"] },
     ],
-    animals: [{ type: "biawak", x: 20, z: 24 }, { type: "kambing", x: -20, z: 30 }, { type: "babi", x: -24, z: -20 }, { type: "kancil", x: 30, z: 10 }, { type: "burung", x: 0, z: 30 }],
+    animals: [{ type: "biawak", x: 20, z: 24 }, { type: "biawak", x: -14, z: -26 }, { type: "kambing", x: -20, z: 30 }, { type: "babi", x: -24, z: -20 }, { type: "babi", x: 28, z: -14 }, { type: "kancil", x: 30, z: 10 }, { type: "burung", x: 0, z: 30 }, { type: "burung", x: -30, z: 14 }],
   },
   {
     id: "ch8", chapter: 8, name: "Nusa Harapan", kind: "harbor", x: 1000, z: -320, radius: 42, height: 0, seed: 88,
@@ -251,7 +251,7 @@ export const CHAPTERS: Location[] = [
       { id: "c8clinic", x: 15, z: -6, y: 0.8, kind: "device", label: "Bengkel Penstabil", text: "Penstabil dirakit dari lempeng bintang.", need: { starplate: 1, ingot: 4, circuit: 1 }, give: { seedvault: 1 }, requires: ["c8greet"] },
       { id: "c8leader", x: 0, z: -17, y: 0.8, kind: "npc", label: "Ibu Kirana (pemimpin)", text: "\"Kau membawa arsip itu... Kami akan menutup retakan Gantari bersama. Laut takkan surut sehari semalam, tapi anak cucu kita akan melihat daratan lagi.\"", need: { seedvault: 1 }, requires: ["c8clinic", "c8market"] },
     ],
-    animals: [{ type: "ayam", x: -6, z: 4 }, { type: "kambing", x: 6, z: 2 }],
+    animals: [{ type: "ayam", x: -6, z: 4 }, { type: "ayam", x: 10, z: -4 }, { type: "kambing", x: 6, z: 2 }, { type: "burung", x: -14, z: 12 }],
   },
 ];
 

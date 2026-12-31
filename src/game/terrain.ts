@@ -68,10 +68,23 @@ export function smallIsland(cx: number, cz: number): Location | null {
     const far = Math.hypot(x, z) > 340 && CHAPTERS.every((c) => Math.hypot(c.x - x, c.z - z) > c.radius + 90);
     if (far) {
       const radius = 14 + r() * 14;
+      // Habitat unik per pulau kecil: tema satwa ditentukan seed
+      const theme = Math.floor(r() * 6);
+      const pick = (arr: string[]) => arr[Math.floor(r() * arr.length)];
+      const A = (type: string, x: number, z: number) => ({ type, x, z });
+      const habitats: { name: string; intro: string; animals: { type: string; x: number; z: number }[] }[] = [
+        { name: "Pulau Kandang", intro: "Padang rumput kecil: ayam & kambing liar berkeliaran.", animals: [A("ayam", 3, 2), A("ayam", -4, -3), A(pick(["kambing", "kancil"]), 6, -5), A("burung", -2, 6)] },
+        { name: "Pulau Rimba", intro: "Hutan kecil berisiko: babi hutan & kera menghuni sini.", animals: [A("babi", -5, -3), A("kera", 5, 4), A("burung", 0, -6), A("ayam", 4, -2)] },
+        { name: "Pulau Sarang", intro: "Pantai sarang burung laut; terdengar kicau dari segala arah.", animals: [A("burung", 2, 2), A("burung", -5, -4), A("burung", 6, -3), A("ayam", -3, 5)] },
+        { name: "Pulau Napas", intro: "Pantai sepi ditempati biawak besar yang berjemur.", animals: [A("biawak", 4, 3), A("kambing", -5, -2), A("burung", 0, 6)] },
+        { name: "Pulau Kancil", intro: "Pintu rusa kancil yang gesit berlindung di semak.", animals: [A("kancil", 3, 4), A("kancil", -4, -5), A("ayam", 6, -2), A("burung", -2, 6)] },
+        { name: "Pulau Liar", intro: "Perburuan liar: babi hutan dan biawak berkeliaran. Hati-hati!", animals: [A("babi", -4, -4), A("babi", 5, 3), A("biawak", 2, -6), A("kera", -6, 4)] },
+      ];
+      const hab = habitats[theme];
       out = {
-        id: `s${cx}_${cz}`, chapter: 0, name: "Pulau Kecil", kind: "island", x, z, radius, height: 2.5 + r() * 4,
-        seed: Math.floor(r() * 9999), intro: "Sebuah pulau kecil. Ada pohon, batu, dan karang di sekitarnya.",
-        solids: [], pois: [], animals: [{ type: r() < 0.5 ? "ayam" : r() < 0.5 ? "kambing" : "burung", x: 2, z: 2 }, ...(r() < 0.4 ? [{ type: "babi", x: -5, z: -3 }] : [])],
+        id: `s${cx}_${cz}`, chapter: 0, name: hab.name, kind: "island", x, z, radius, height: 2.5 + r() * 4,
+        seed: Math.floor(r() * 9999), intro: hab.intro,
+        solids: [], pois: [], animals: hab.animals,
       };
     }
   }
