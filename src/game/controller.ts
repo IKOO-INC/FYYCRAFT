@@ -859,6 +859,7 @@ export class Game {
     let { yaw, pitch } = this;
     let y = b.y + bob, roll = 0;
     let plane = false, black = false;
+    let fallT: number | undefined;
     if (this.cine > 0) {
       // Opening: 0–5s di pesawat terbakar → 5–8.5s jatuh → 8.5–10.5s hitam → 10.5–14s bangun di rakit
       const t = OPENING_LEN - this.cine;
@@ -867,13 +868,14 @@ export class Game {
         plane = true;
         const shake = 1 - t * 0.06;
         pitch = -0.15 + Math.sin(t * 9.3) * 0.05 * shake;
-        yaw = this.yaw + Math.sin(t * 7.1) * 0.06 * shake;
+        yaw = this.yaw + Math.sin(t * 7.1) * 0.06 * shake + Math.sin(t * 0.55) * 0.38 * ease(1.2, 3.5);
         roll = Math.sin(t * 11.7) * 0.09 * shake + ease(3.5, 5) * -0.5;
         y = b.y + 24;
       } else if (t < 8.5) {
         const fall = ease(5, 8.5);
+        fallT = fall;
         y = b.y + 24 * (1 - fall) + 2;
-        pitch = -0.15 - fall * 1.15 + Math.sin(t * 6) * 0.03;
+        pitch = 0.28 - fall * 1.5 + Math.sin(t * 6) * 0.03;
         yaw = this.yaw + fall * 0.6;
         roll = -0.5 * (1 - fall) + Math.sin(t * 8) * 0.05;
       } else if (t < 10.5) {
@@ -890,7 +892,7 @@ export class Game {
     }
     const tg = this.target;
     const focus = tg && tg.x !== undefined ? { x: tg.x, y: tg.y ?? 0.5, z: tg.z ?? 0 } : null;
-    this.renderer.update(this.world, this.me, { x: b.x, y, z: b.z, yaw, pitch, roll, moving, under, swimming: b.swimming, swing: this.swing, charge: this.charge, preview: this.preview, demolish: this.demoKey, third: this.viewMode === "tps" && this.cine <= 0, black, plane, focus }, dt);
+    this.renderer.update(this.world, this.me, { x: b.x, y, z: b.z, yaw, pitch, roll, moving, under, swimming: b.swimming, swing: this.swing, charge: this.charge, preview: this.preview, demolish: this.demoKey, third: this.viewMode === "tps" && this.cine <= 0, black, plane, fallT, focus }, dt);
   }
 
   private hintFor(p: Player) {

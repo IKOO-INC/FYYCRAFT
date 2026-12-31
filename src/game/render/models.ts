@@ -943,6 +943,111 @@ export function structure(type: string, text = "") {
   return g;
 }
 
+/** Pesawat penumpang prosedural untuk cutscene jatuhnya pesawat (hidung ke -Z). */
+export function airplane() {
+  const g = new THREE.Group();
+  const white = col("#e9edf2", 0.35, 0.15);
+  const wingM = col("#d7dee6", 0.4, 0.2);
+  wingM.side = THREE.DoubleSide;
+  const prof: [number, number][] = [[0.1, -17], [0.65, -16.3], [1.2, -14.2], [1.68, -10.5], [1.9, -5], [1.96, 0], [1.9, 6], [1.74, 10], [1.32, 13.6], [0.72, 15.9], [0.12, 17.3]];
+  const lathe = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 26);
+  lathe.rotateX(-Math.PI / 2); // nose to -Z
+  add(g, lathe, white);
+  const radiusAt = (z: number) => {
+    const y = -z;
+    for (let i = 1; i < prof.length; i++) {
+      if (y <= prof[i][1]) {
+        const [r0, y0] = prof[i - 1], [r1, y1] = prof[i];
+        return r1 === r0 ? r1 : r0 + (r1 - r0) * ((y - y0) / (y1 - y0));
+      }
+    }
+    return prof[prof.length - 1][0];
+  };
+  // garis jendela penumpang di kedua sisi badan
+  const winM = col("#10151c", 0.25, 0.4);
+  for (let z = -11.5; z <= 11.2; z += 1.05) {
+    const r = radiusAt(z);
+    if (r < 0.5) continue;
+    for (const sd of [-1, 1]) {
+      const w = add(g, boxG(0.06, 0.34, 0.62), winM, [sd * (r - 0.02), 0.45, z]);
+      w.rotation.z = sd * -0.14;
+    }
+  }
+  // jendela kokpit
+  add(g, boxG(1.45, 0.42, 0.9), winM, [0, 0.78, -15.7], [0.55, 0, 0]);
+  // livery: garis biru sepanjang badan bawah jendela
+  for (const sd of [-1, 1]) {
+    const stripe = add(g, boxG(0.05, 0.3, 21), col("#2456a6", 0.45, 0.2), [sd * 1.93, -0.05, 0]);
+    stripe.rotation.z = sd * 0.05;
+  }
+  // sayap utama (extrude menyapu ke belakang)
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, -1.9); wingShape.lineTo(13, 0.7); wingShape.lineTo(13, 2.3); wingShape.lineTo(0, 3.5); wingShape.closePath();
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.16, bevelEnabled: false });
+  wingGeo.rotateX(Math.PI / 2);
+  for (const sd of [1, -1]) {
+    const w = add(g, wingGeo, wingM, [sd * 0.8, -0.72, 0]);
+    if (sd < 0) w.scale.x = -1;
+  }
+  // stabilizer ekor
+  const tailShape = new THREE.Shape();
+  tailShape.moveTo(0, -0.8); tailShape.lineTo(5.4, 0.5); tailShape.lineTo(5.4, 1.5); tailShape.lineTo(0, 1.9); tailShape.closePath();
+  const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.12, bevelEnabled: false });
+  tailGeo.rotateX(Math.PI / 2);
+  for (const sd of [1, -1]) {
+    const w = add(g, tailGeo, wingM, [sd * 0.5, 0.95, -15.4]);
+    if (sd < 0) w.scale.x = -1;
+  }
+  // sirip vertikal (ekor tegak) biru
+  const finShape = new THREE.Shape();
+  finShape.moveTo(13.4, 1.3); finShape.lineTo(14.6, 4.7); finShape.lineTo(16.9, 4.5); finShape.lineTo(17.6, 1.4); finShape.closePath();
+  const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.16, bevelEnabled: false });
+  finGeo.rotateY(Math.PI / 2);
+  add(g, finGeo, col("#2456a6", 0.45, 0.2), [-0.08, 0, 0]);
+  // mesin di bawah sayap
+  const engGeo = new THREE.CylinderGeometry(0.88, 0.72, 3.4, 18);
+  engGeo.rotateX(Math.PI / 2);
+  for (const sd of [-1, 1]) {
+    add(g, engGeo, white, [sd * 4.9, -1.75, -1.1]);
+    add(g, boxG(0.16, 1.1, 2.0), wingM, [sd * 4.9, -0.95, -0.7]);
+    const intake = add(g, new THREE.CircleGeometry(0.74, 18), col("#0b0d10", 0.6), [sd * 4.9, -1.75, -2.82], [0, Math.PI, 0]);
+    intake.material = intake.material.clone();
+    add(g, coneG(0.2, 0.6, 10), col("#9aa4ae", 0.35, 0.8), [sd * 4.9, -1.75, -2.75], [-Math.PI / 2, 0, 0]);
+  }
+  // api mesin kanan + cahaya
+  const fireCone = add(g, coneG(0.55, 3.4, 12), new THREE.MeshBasicMaterial({ color: "#ff7a2b", transparent: true, opacity: 0.9 }), [4.9, -1.75, 2.1], [Math.PI / 2, 0, 0]);
+  add(g, coneG(0.3, 2.2, 10), new THREE.MeshBasicMaterial({ color: "#ffc75e", transparent: true, opacity: 0.95 }), [4.9, -1.75, 1.6], [Math.PI / 2, 0, 0]);
+  const fireLight = new THREE.PointLight("#ff8a3b", 140, 34, 1.7);
+  fireLight.name = "extFire";
+  fireLight.position.set(4.9, -1.75, 1.6);
+  g.add(fireLight);
+  // asap yang membuntuti kedua mesin
+  const N = 170;
+  const arr = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const side = i % 2 ? 4.9 : -4.9;
+    arr[i * 3] = side + (((i * 37) % 100) / 100 - 0.5) * 1.4;
+    arr[i * 3 + 1] = -1.75 + (((i * 53) % 100) / 100 - 0.5) * 1.4;
+    arr[i * 3 + 2] = 1.4 + ((i * 29) % 100) / 100 * 28;
+  }
+  const smokeGeo = new THREE.BufferGeometry();
+  smokeGeo.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+  const smoke = new THREE.Points(smokeGeo, new THREE.PointsMaterial({ color: "#2e2e2e", size: 2.1, transparent: true, opacity: 0.5, depthWrite: false }));
+  smoke.frustumCulled = false;
+  g.add(smoke);
+  g.userData.smoke = { arr, geo: smokeGeo };
+  // puing-puing yang terlepas berhamburan di sekitar pesawat
+  const debris: THREE.Object3D[] = [];
+  const debPos: [number, number, number][] = [[7, 2, 4], [-6, -3, 7], [3, 4, 10], [-8, 1, 2], [0, -4, 12], [9, -2, -2], [-4, 5, -4]];
+  debPos.forEach((pos, i) => {
+    const d = add(g, boxG(0.7 + (i % 3) * 0.4, 0.12, 1 + (i % 4) * 0.35), i % 2 ? wingM : col("#8d683f", 0.9), pos);
+    debris.push(d);
+  });
+  g.userData.debris = debris;
+  g.userData.fireCone = fireCone;
+  return g;
+}
+
 export function cooked(out: string) {
   return tool(out);
 }

@@ -25,6 +25,8 @@ export interface View {
   plane?: boolean;
   /** titik fokus interaksi: ring kilau dipasang di sini */
   focus?: { x: number; y: number; z: number } | null;
+  /** progres 0..1 fase jatuh opening (pesawat eksterior terlihat) */
+  fallT?: number;
 }
 
 interface LocView { g: THREE.Group; loc: Location; nodes: Map<string, THREE.Object3D>; pois: Map<string, THREE.Object3D>; doors: Map<string, THREE.Object3D> }
@@ -71,6 +73,14 @@ export class GameRenderer {
   /** interior pesawat untuk opening (dipasang mengelilingi kamera) */
   private plane = new THREE.Group();
   private planeFire!: THREE.PointLight;
+  private cabinFlicker: THREE.MeshBasicMaterial[] = [];
+  private cabinFire: THREE.MeshBasicMaterial[] = [];
+  private cabinSmoke: THREE.Points | null = null;
+  private planeExt: THREE.Group | null = null;
+  private planeSmoke: { arr: Float32Array; geo: THREE.BufferGeometry } | null = null;
+  private planeDebris: THREE.Object3D[] = [];
+  private extFireLight: THREE.PointLight | null = null;
+  private lastFov = 72;
   /** ring kilau pada target interaksi (pohon, puing, batu, dsb.) */
   private focusRing = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.045, 8, 36), new THREE.MeshBasicMaterial({ color: "#cfeeff", transparent: true, opacity: 0, depthWrite: false }));
   private focusGlow = new THREE.PointLight("#9fdcff", 0, 4);
@@ -93,52 +103,136 @@ export class GameRenderer {
     sc.far = 90;
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sky.mesh, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.raft, this.demoBox);
-    // --- interior pesawat (opening): tabung kabin, bangku, jendela menyala & api ---
+    // --- interior kabin pesawat (opening): kursi, bagasi, jendela, lampu berkedip, asap ---
     {
-      const hull = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.35, 11, 20, 1, true), new THREE.MeshStandardMaterial({ color: "#5a6672", roughness: 0.85, side: THREE.BackSide }));
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 13, 24, 1, true), new THREE.MeshStandardMaterial({ color: "#4b5158", roughness: 0.9, side: THREE.BackSide }));
       hull.rotation.x = Math.PI / 2;
       this.plane.add(hull);
-      const floorP = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 11), new THREE.MeshStandardMaterial({ color: "#3c4550", roughness: 1 }));
-      floorP.position.y = -1.55;
+      const floorP = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 13), new THREE.MeshStandardMaterial({ color: "#3a3f46", roughness: 1 }));
+      floorP.position.y = -1.5;
       this.plane.add(floorP);
-      const seatM = new THREE.MeshStandardMaterial({ color: "#7a4a52", roughness: 0.95 });
-      for (let i = 0; i < 5; i++) {
-        for (const sx of [-1.15, 1.15]) {
-          const seat = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.65), seatM);
-          seat.position.set(sx, -1.05, -3.4 + i * 1.9);
-          const back = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.15, 0.16), seatM);
-          back.position.set(sx, -0.45, -3.75 + i * 1.9);
-          back.rotation.x = 0.12;
-          this.plane.add(seat, back);
+      const carpet = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.03, 13), new THREE.MeshStandardMaterial({ color: "#6e2430", roughness: 1 }));
+      carpet.position.y = -1.42;
+      this.plane.add(carpet);
+      // lampu plafon (berkedip saat darurat)
+      const lightM = new THREE.MeshBasicMaterial({ color: "#ffe9bb" });
+      this.cabinFlicker.push(lightM);
+      for (const sx of [-0.55, 0.55]) {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 12), lightM);
+        strip.position.set(sx, 1.92, 0);
+        this.plane.add(strip);
+      }
+      const ceil = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 13), new THREE.MeshStandardMaterial({ color: "#6a7076", roughness: 0.9 }));
+      ceil.position.y = 1.98;
+      this.plane.add(ceil);
+      // kursi penumpang: 7 baris x 2 sisi (baris depan kanan dekat api hangus)
+      const seatM = new THREE.MeshStandardMaterial({ color: "#54677f", roughness: 0.95 });
+      const burntM = new THREE.MeshStandardMaterial({ color: "#6b4a3a", roughness: 1 });
+      const frameM = new THREE.MeshStandardMaterial({ color: "#2c3036", roughness: 0.7, metalness: 0.3 });
+      for (let i = 0; i < 7; i++) {
+        const zz = -4.6 + i * 1.55;
+        for (const sx of [-1.02, 1.02]) {
+          const mat = sx > 0 && i < 2 ? burntM : seatM;
+          const cushion = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.16, 0.62), mat);
+          cushion.position.set(sx, -0.98, zz);
+          const backr = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 0.14), mat);
+          backr.position.set(sx, -0.42, zz + 0.36);
+          backr.rotation.x = 0.18;
+          const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.24, 0.12), mat);
+          head.position.set(sx, 0.14, zz + 0.44);
+          head.rotation.x = 0.18;
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.55), frameM);
+          arm.position.set(sx + (sx < 0 ? 0.55 : -0.55), -0.78, zz);
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 0.4), frameM);
+          leg.position.set(sx, -1.28, zz + 0.05);
+          this.plane.add(cushion, backr, head, arm, leg);
         }
       }
-      const winM = new THREE.MeshBasicMaterial({ color: "#ffd9a0" });
-      for (let i = 0; i < 4; i++) for (const sx of [-2.28, 2.28]) {
-        const win = new THREE.Mesh(new THREE.CircleGeometry(0.34, 14), winM);
-        win.position.set(sx, 0.35, -3 + i * 2);
-        win.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
-        this.plane.add(win);
+      // jendela: kiri biru langit, kanan depan menyala oranye api
+      const skyM = new THREE.MeshBasicMaterial({ color: "#a8d4f2" });
+      const fireWinM = new THREE.MeshBasicMaterial({ color: "#ff7a2b" });
+      this.cabinFire.push(fireWinM);
+      for (let i = 0; i < 7; i++) {
+        const zz = -4.6 + i * 1.55;
+        const wl = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), skyM);
+        wl.position.set(-2.08, 0.5, zz); wl.rotation.y = Math.PI / 2;
+        const wr = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), i < 2 ? fireWinM : skyM);
+        wr.position.set(2.08, 0.5, zz); wr.rotation.y = -Math.PI / 2;
+        this.plane.add(wl, wr);
       }
-      // kotak bagasi & panel retak
-      const bagM = new THREE.MeshStandardMaterial({ color: "#8a7a5c", roughness: 1 });
-      for (let i = 0; i < 3; i++) for (const sx of [-1.7, 1.7]) {
-        const bag = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.7), bagM);
-        bag.position.set(sx, 1.45, -2.5 + i * 2.4);
-        bag.rotation.z = sx * 0.12;
+      // rak bagasi atas + koper berjejal
+      const binM = new THREE.MeshStandardMaterial({ color: "#5d646c", roughness: 0.9 });
+      for (const sx of [-1.5, 1.5]) {
+        const bin = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.42, 12.4), binM);
+        bin.position.set(sx, 1.45, 0);
+        bin.rotation.z = sx > 0 ? 0.18 : -0.18;
+        this.plane.add(bin);
+      }
+      const bagCols = ["#7a4a52", "#3f5a72", "#6b5a34", "#4a5d4f", "#8a5a2b", "#5a4a72"];
+      for (let i = 0; i < 6; i++) {
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.32, 0.9), new THREE.MeshStandardMaterial({ color: bagCols[i], roughness: 0.9 }));
+        bag.position.set(i % 2 ? 1.5 : -1.5, 1.8, -4.5 + i * 1.8);
+        bag.rotation.y = (i % 3) * 0.15;
         this.plane.add(bag);
       }
-      const spark = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: "#ff7a2b", transparent: true, opacity: 0.85 }));
-      spark.position.set(1.8, 0.1, -4.6);
-      spark.scale.set(1, 1.6, 1);
-      this.plane.add(spark);
-      this.planeFire = new THREE.PointLight("#ff8a3b", 60, 14, 1.6);
-      this.planeFire.position.set(1.6, 0.4, -4.2);
-      this.plane.add(this.planeFire);
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 0.3), new THREE.MeshStandardMaterial({ color: "#2c333c", roughness: 0.9 }));
-      panel.position.set(0, 0.7, -5.3);
+      // koper di lantai; satu tergeletak di lorong
+      const suit = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.22), new THREE.MeshStandardMaterial({ color: "#8a7a5c", roughness: 1 }));
+      suit.position.set(-0.72, -1.05, 2.2); suit.rotation.y = 0.4;
+      const suit2 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 0.8), new THREE.MeshStandardMaterial({ color: "#7a3a3a", roughness: 0.9 }));
+      suit2.position.set(0.25, -1.32, -1.4); suit2.rotation.y = -0.7;
+      this.plane.add(suit, suit2);
+      // masker oksigen menggantung dari plafon
+      const maskM = new THREE.MeshStandardMaterial({ color: "#e8c832", roughness: 0.7 });
+      for (let i = 0; i < 5; i++) {
+        const zz = -3.4 + i * 1.7;
+        const str = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.55, 5), frameM);
+        str.position.set(0, 1.68, zz);
+        const mask = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.24), maskM);
+        mask.position.set(0, 1.36, zz);
+        mask.rotation.x = 0.4;
+        this.plane.add(str, mask);
+      }
+      // dinding depan: panel listrik retak dengan percikan api
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 0.25), new THREE.MeshStandardMaterial({ color: "#2c333c", roughness: 0.9 }));
+      panel.position.set(0, 0.35, -6.2);
       this.plane.add(panel);
+      const sparkM = new THREE.MeshBasicMaterial({ color: "#ffd23a" });
+      this.cabinFire.push(sparkM);
+      for (let i = 0; i < 3; i++) {
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.05), sparkM);
+        sp.position.set(-0.7 + i * 0.7, 0.7 - (i % 2) * 0.5, -6.05);
+        sp.rotation.z = i * 0.8;
+        this.plane.add(sp);
+      }
+      // kobaran api di jendela kanan depan
+      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), new THREE.MeshBasicMaterial({ color: "#ff7a2b", transparent: true, opacity: 0.9 }));
+      flame.position.set(1.85, 0.15, -4.4);
+      flame.scale.set(0.7, 1.5, 1.4);
+      this.plane.add(flame);
+      this.planeFire = new THREE.PointLight("#ff8a3b", 60, 15, 1.6);
+      this.planeFire.position.set(1.6, 0.5, -4.2);
+      this.plane.add(this.planeFire);
+      // asap tipis melayang di kabin
+      const smokeGeo = new THREE.BufferGeometry();
+      const spArr = new Float32Array(220 * 3);
+      const sr = rng(42);
+      for (let i = 0; i < 220; i++) { spArr[i * 3] = (sr() - 0.5) * 3.6; spArr[i * 3 + 1] = sr() * 3 - 1.3; spArr[i * 3 + 2] = (sr() - 0.5) * 12; }
+      smokeGeo.setAttribute("position", new THREE.BufferAttribute(spArr, 3));
+      this.cabinSmoke = new THREE.Points(smokeGeo, new THREE.PointsMaterial({ color: "#9aa0a8", size: 0.4, transparent: true, opacity: 0.16, depthWrite: false }));
+      this.cabinSmoke.frustumCulled = false;
+      this.plane.add(this.cabinSmoke);
       this.plane.visible = false;
       this.scene.add(this.plane);
+    }
+    // pesawat eksterior terbakar untuk fase jatuh opening
+    this.planeExt = models.airplane();
+    this.planeExt.visible = false;
+    this.scene.add(this.planeExt);
+    {
+      const ud = this.planeExt.userData as { smoke?: { arr: Float32Array; geo: THREE.BufferGeometry }; debris?: THREE.Object3D[] };
+      this.planeSmoke = ud.smoke ?? null;
+      this.planeDebris = ud.debris ?? [];
+      this.extFireLight = (this.planeExt.getObjectByName("extFire") as THREE.PointLight | undefined) ?? null;
     }
     // ring kilau fokus interaksi
     this.focusRing.rotation.x = Math.PI / 2;
@@ -647,6 +741,47 @@ export class GameRenderer {
       this.plane.position.copy(this.camera.position);
       this.plane.quaternion.copy(this.camera.quaternion);
       this.planeFire.intensity = 45 + Math.sin(t * 23) * 18 + Math.sin(t * 41) * 10;
+      const fl = Math.sin(t * 31.7) + Math.sin(t * 47.3) > 1.35 ? 0.15 : 1;
+      for (const m of this.cabinFlicker) m.color.setRGB(fl, fl * 0.92, fl * 0.73);
+      for (const m of this.cabinFire) { const k = 0.7 + Math.sin(t * 23) * 0.3; m.color.setRGB(k, k * 0.48, k * 0.16); }
+      if (this.cabinSmoke) {
+        this.cabinSmoke.rotation.y = Math.sin(t * 0.13) * 0.07;
+        this.cabinSmoke.position.z = Math.sin(t * 0.35) * 0.4;
+      }
+    }
+    // pesawat eksterior yang terbakar & berputar jatuh selama fase jatuh
+    const ft = view.fallT;
+    if (this.planeExt) {
+      this.planeExt.visible = ft !== undefined;
+      if (ft !== undefined) {
+        const dist = 30 + ft * 55;
+        const fx = -Math.sin(view.yaw), fz = -Math.cos(view.yaw);
+        this.planeExt.position.set(this.camera.position.x + fx * dist - fz * 7, this.camera.position.y + 15 + ft * 30, this.camera.position.z + fz * dist + fx * 7);
+        this.planeExt.rotation.set(-0.25 + ft * 1.5, view.yaw + ft * 1.1, ft * 2.4, "YXZ");
+        if (this.extFireLight) this.extFireLight.intensity = 110 + Math.sin(t * 27) * 40;
+        if (this.planeSmoke) {
+          const arr = this.planeSmoke.arr;
+          for (let i = 0; i < arr.length; i += 3) {
+            arr[i + 2] += dt * 16;
+            arr[i] += Math.sin(t * 3 + i) * dt * 0.8;
+            arr[i + 1] += dt * 1.2;
+            if (arr[i + 2] > 30) {
+              arr[i] = (i % 6 === 0 ? 4.9 : -4.9) + (Math.random() - 0.5) * 0.7;
+              arr[i + 1] = -1.75 + (Math.random() - 0.5) * 0.7;
+              arr[i + 2] = 1.4;
+            }
+          }
+          (this.planeSmoke.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+        }
+        for (const d of this.planeDebris) { d.rotation.x = t * 2.1; d.rotation.y = t * 1.7; }
+      }
+    }
+    // FOV melebar dramatis saat jatuh bebas
+    const wantFov = ft !== undefined ? 72 + ft * 16 : 72;
+    if (Math.abs(wantFov - this.lastFov) > 0.05) {
+      this.camera.fov = wantFov;
+      this.camera.updateProjectionMatrix();
+      this.lastFov = wantFov;
     }
     // ring kilau pada target yang sedang diarahkan pemain (alam & laut)
     const f = view.focus;
@@ -788,7 +923,7 @@ export class GameRenderer {
 
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    if (!view.menuCam) {
+    if (!view.menuCam && !view.third && !view.black && !view.plane && view.fallT === undefined) {
       this.renderer.clearDepth();
       this.renderer.render(this.vmScene, this.vmCam);
     }
